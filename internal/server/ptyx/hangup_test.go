@@ -25,7 +25,9 @@ func TestHangupLeavesANohupJobRunning(t *testing.T) {
 		t.Fatalf("write to pty: %v", err)
 	}
 	if !waitForProcess(t, tag, true, 5*time.Second) {
-		t.Fatalf("nohup'd job never started:\n%s", processDump(tag, p))
+		code, reaped := p.ExitCode()
+		desc, _ := p.ExitDescription()
+		t.Fatalf("nohup'd job never started (shell reaped=%v code=%d desc=%q)", reaped, code, desc)
 	}
 	t.Cleanup(func() { _ = exec.Command("pkill", "-f", tag).Run() })
 
@@ -96,46 +98,6 @@ func waitForProcess(t *testing.T, tag string, want bool, within time.Duration) b
 		time.Sleep(50 * time.Millisecond)
 	}
 	return false
-}
-
-// processDump collects diagnostic evidence when the planted job is not
-// found in the process table: the PTY's current output and a process-table
-// snapshot filtered for the tag (plus any sleep processes, in case the
-// symlink name did not survive as argv[0]).
-func processDump(tag string, p *ptyx.Pane) string {
-	var b strings.Builder
-	fmt.Fprintf(&b, "ps snapshot (tag=%q):\n", tag)
-	out, err := exec.Command("ps", "-axo", "pid,ppid,command").Output()
-	if err != nil {
-		fmt.Fprintf(&b, "  ps failed: %v\n", err)
-	} else {
-		for _, line := range strings.Split(string(out), "\n") {
-			if strings.Contains(line, tag) || strings.Contains(line, "sleep") {
-				fmt.Fprintf(&b, "  %s\n", line)
-			}
-		}
-	}
-	fmt.Fprintf(&b, "tag processes found: %v\n", processExists(tag))
-	// Everything under the pane's own process tree, in case the job ran
-	// under a different argv[0] (e.g. dash resolving the symlink).
-	fmt.Fprintf(&b, "pane PID %d process tree:\n", p.PID())
-	if out, err := exec.Command("ps", "-axo", "pid,ppid,command").Output(); err == nil {
-		for _, line := range strings.Split(string(out), "\n") {
-			if strings.Contains(line, fmt.Sprintf("%d", p.PID())) {
-				fmt.Fprintf(&b, "  %s\n", line)
-			}
-		}
-	}
-	// What the shell said: read whatever output is buffered on the master.
-	if p.Master != nil {
-		buf := make([]byte, 4096)
-		p.Master.SetReadDeadline(time.Now().Add(200 * time.Millisecond))
-		n, _ := p.Master.Read(buf)
-		if n > 0 {
-			fmt.Fprintf(&b, "PTY output:\n  %q\n", string(buf[:n]))
-		}
-	}
-	return b.String()
 }
 
 func processExists(tag string) bool {
