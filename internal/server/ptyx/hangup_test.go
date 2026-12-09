@@ -25,7 +25,7 @@ func TestHangupLeavesANohupJobRunning(t *testing.T) {
 		t.Fatalf("write to pty: %v", err)
 	}
 	if !waitForProcess(t, tag, true, 5*time.Second) {
-		t.Fatal("nohup'd job never started")
+		t.Fatalf("nohup'd job never started:\n%s", processDump(tag))
 	}
 	t.Cleanup(func() { _ = exec.Command("pkill", "-f", tag).Run() })
 
@@ -96,6 +96,27 @@ func waitForProcess(t *testing.T, tag string, want bool, within time.Duration) b
 		time.Sleep(50 * time.Millisecond)
 	}
 	return false
+}
+
+// processDump collects diagnostic evidence when the planted job is not
+// found in the process table: the PTY's current output and a process-table
+// snapshot filtered for the tag (plus any sleep processes, in case the
+// symlink name did not survive as argv[0]).
+func processDump(tag string) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "ps snapshot (tag=%q):\n", tag)
+	out, err := exec.Command("ps", "-axo", "pid,ppid,command").Output()
+	if err != nil {
+		fmt.Fprintf(&b, "  ps failed: %v\n", err)
+	} else {
+		for _, line := range strings.Split(string(out), "\n") {
+			if strings.Contains(line, tag) || strings.Contains(line, "sleep") {
+				fmt.Fprintf(&b, "  %s\n", line)
+			}
+		}
+	}
+	fmt.Fprintf(&b, "tag processes found: %v\n", processExists(tag))
+	return b.String()
 }
 
 func processExists(tag string) bool {
