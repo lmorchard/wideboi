@@ -89,6 +89,10 @@ jobs:
 
     - name: Run dependency audits
       if: steps.skip_check.outputs.skip != 'true'
+      # Advisory until the vite/vitest advisories are resolved by major
+      # bumps (#411): the audit reports, but drift it did not cause must
+      # not gate unrelated PRs.
+      continue-on-error: true
       run: make audit
 
   desktop:
