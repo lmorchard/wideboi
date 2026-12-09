@@ -165,6 +165,25 @@ def run_command(s: "Session", command: str, marker: str, timeout: float = 10.0) 
         return False
 
 
+def wait_for_bytes(s: "Session", needle: bytes, since: int = 0,
+                   timeout: float = 10.0) -> bool:
+    """Wait until `needle` appears in output past offset `since`.
+
+    For assertions about something wideboi itself draws (a hints bar, a
+    cursor-state change) rather than something a shell prints. Under
+    contention the client's 33ms frame tick can be starved, so reading
+    the buffer the instant after a keystroke observes a frame that has
+    not been produced yet -- the same false-negative shape as reading a
+    command's output before it ran (#398).
+    """
+    try:
+        wait_until(lambda: needle in s.output()[since:], timeout=timeout,
+                   what=f"{needle!r} on the wire")
+        return True
+    except TimeoutError:
+        return False
+
+
 def pane_size(s: "Session", command_marker: str, timeout: float = 10.0):
     """Run `stty size` and return its (rows, cols), or None if it never ran.
 
@@ -598,9 +617,11 @@ def case_control_mode_is_visible_and_escapable(fail):
     before = len(s.output())
 
     s.type("\x02")  # C-b, and stay there
-    entered = s.output()[before:]
-    if b"48;5;236" not in entered:
+    # Wait for the redraw rather than reading the instant after the
+    # keystroke: a starved frame tick has not drawn the hints bar yet.
+    if not wait_for_bytes(s, b"48;5;236", since=before):
         fail("entering control mode did not show charcoal hints bar (no 48;5;236 on the wire)")
+    entered = s.output()[before:]
     if cursor_visible(s.output()) is not False:
         fail("entering control mode did not hide the cursor")
     plain = strip_ansi(entered)
@@ -611,6 +632,13 @@ def case_control_mode_is_visible_and_escapable(fail):
     mid = len(s.output())
 
     s.type("\x1b")  # escape
+    # Escape's effect is another redraw; wait for the cursor to come
+    # back rather than sampling once.
+    try:
+        wait_until(lambda: cursor_visible(s.output()) is True, timeout=10.0,
+                   what="cursor restored after leaving control mode")
+    except TimeoutError:
+        pass
     if cursor_visible(s.output()) is not False and cursor_visible(s.output()) is None:
         fail("no cursor state observed after leaving control mode")
     if cursor_visible(s.output()) is not True:
