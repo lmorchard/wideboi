@@ -136,6 +136,76 @@ def prompts_seen(out: bytes) -> int:
     return _DECRQM.sub(b"", out).count(b"$")
 
 
+# A pane's shell may already exist and have prompted, but that says
+# nothing about whether a *typed command* has been parsed and run. Under
+# `make -j` contention a shell can echo a typed line and then be starved
+# before it execs it, staying "quiet" the whole time -- which is exactly
+# the window in which settle_output() declares the screen settled. The
+# cases below that type a command and then act on its effect wait for a
+# marker the command itself prints (see docs/LESSONS.md: "waits are
+# ceilings, not durations"), so a slow shell costs wall-clock time
+# instead of producing a false pass.
+def run_command(s: "Session", command: str, marker: str, timeout: float = 10.0) -> bool:
+    """Type a command and wait until its own sentinel appears.
+
+    `command` is a shell command line; wideboi appends a `printf` of
+    `marker` to it so the caller observes the command having *run*
+    rather than the screen having gone quiet. Returns whether the
+    marker appeared within `timeout`; a False return is a real failure
+    the caller reports with its own message, because a command that
+    never ran makes the assertion after it meaningless.
+    """
+    before = len(s.output())
+    s.type(f"{command}; printf '%s' '{marker}'\r", settle=1.0)
+    try:
+        wait_until(lambda: marker.encode() in s.output()[before:],
+                   timeout=timeout, what=f"{marker!r} from {command!r}")
+        return True
+    except TimeoutError:
+        return False
+
+
+def wait_for_bytes(s: "Session", needle: bytes, since: int = 0,
+                   timeout: float = 10.0) -> bool:
+    """Wait until `needle` appears in output past offset `since`.
+
+    For assertions about something wideboi itself draws (a hints bar, a
+    cursor-state change) rather than something a shell prints. Under
+    contention the client's 33ms frame tick can be starved, so reading
+    the buffer the instant after a keystroke observes a frame that has
+    not been produced yet -- the same false-negative shape as reading a
+    command's output before it ran (#398).
+    """
+    try:
+        wait_until(lambda: needle in s.output()[since:], timeout=timeout,
+                   what=f"{needle!r} on the wire")
+        return True
+    except TimeoutError:
+        return False
+
+
+def pane_size(s: "Session", command_marker: str, timeout: float = 10.0):
+    """Run `stty size` and return its (rows, cols), or None if it never ran.
+
+    `stty size` prints "<rows> <cols>" and nothing else, so its own
+    output is the observation -- no separate sentinel needed. Reading
+    only the bytes produced *after* the command is typed keeps a size
+    from an earlier call from satisfying a later one.
+    """
+    before = len(s.output())
+    s.type("stty size\r", settle=0.5)
+    # stty size prints one "<rows> <cols>" line. Wait for one to appear
+    # after this call's mark. The echoed command line contains no digits
+    # pair, so any match past `before` is real output.
+    try:
+        wait_until(lambda: re.search(rb"\d+ \d+", s.output()[before:]) is not None,
+                   timeout=timeout, what=f"stty size output ({command_marker})")
+    except TimeoutError:
+        return None
+    found = re.findall(rb"(\d+) (\d+)", s.output()[before:])
+    return found[-1] if found else None
+
+
 class Session:
     """A running wideboi in a pty, with helpers to type and observe."""
 
@@ -189,6 +259,34 @@ class Session:
         # slow a case that settles promptly -- it only stops one being
         # handed a half-drawn screen when the machine is loaded.
         settle_output(self.drainer, timeout=max(settle, MIN_SETTLE))
+
+    def command(self, line: str, timeout: float = 15.0) -> bool:
+        """Type a shell command line and wait for the shell to finish it.
+
+        `settle_output` observes *quiet*, and a starved shell echoes a
+        typed line and then stays quiet before it has run anything --
+        so a case that typed a command and asserted on its effect could
+        read a screen the command had not touched yet (issue #398).
+
+        A command that returns to a prompt is observed differently: the
+        shell prints its prompt again, and `prompts_seen` counts
+        prompts. Waiting for that count to rise is an observation of
+        the command having run, not an inference from silence.
+
+        Returns whether a new prompt appeared. A False return means the
+        command never finished, so a caller should fail with its own
+        message rather than assert on output that was never produced.
+        Commands that do not return to a prompt (cat, a full-screen
+        program) must not use this.
+        """
+        before = prompts_seen(self.output())
+        self.type(line + "\r")
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if prompts_seen(self.output()) > before:
+                return True
+            time.sleep(0.02)
+        return False
 
     def output(self) -> bytes:
         return self.drainer.output()
@@ -277,7 +375,7 @@ def case_launch_shows_two_panes(fail):
 
 def case_typing_reaches_the_focused_pane(fail):
     s = Session()
-    s.type("echo smoke-lower-42\r")
+    s.command("echo smoke-lower-42")
     if b"smoke-lower-42" not in s.output():
         fail("lowercase input never reached the pane")
     s.close()
@@ -286,7 +384,7 @@ def case_typing_reaches_the_focused_pane(fail):
 def case_shifted_keys_reach_the_pane(fail):
     # The defect that shipped in Plan 1: every ModShift key was dropped.
     s = Session()
-    s.type("echo SMOKE_CAPS '!bang'\r")
+    s.command("echo SMOKE_CAPS '!bang'")
     out = s.output()
     if b"SMOKE_CAPS" not in out:
         fail("capital letters never reached the pane")
@@ -297,10 +395,10 @@ def case_shifted_keys_reach_the_pane(fail):
 
 def case_focus_switch_moves_the_cursor(fail):
     s = Session()
-    s.type("echo pane-zero\r")
+    s.command("echo pane-zero")
     before = s.cursor_positions()[-1] if s.cursor_positions() else None
     s.type("\x02l")  # C-b l -> focus right, which exits control mode on its own
-    s.type("echo pane-one\r")
+    s.command("echo pane-one")
     after = s.cursor_positions()[-1] if s.cursor_positions() else None
     if before is None or after is None:
         fail("no cursor positions observed around a focus switch")
@@ -444,7 +542,7 @@ def case_new_column_opens_pane(fail):
         return
     if after_focus == before_focus:
         fail(f"C-b n did not change the focused pane: still pane {after_focus}")
-    s.type("echo pane-three\r")
+    s.command("echo pane-three")
     landed = s.output()[before_len:]
     if b"pane-three" not in landed:
         fail("input did not reach the newly opened column pane")
@@ -464,7 +562,7 @@ def case_cycle_width(fail):
     moved_to = divider_columns(s.output()[before_len:]) - before_cols
     if not moved_to:
         fail(f"C-b w did not move any column divider off of {sorted(before_cols)}")
-    s.type("echo cycled-width\r")
+    s.command("echo cycled-width")
     if b"cycled-width" not in s.output():
         fail("input failed to reach pane after cycling column width")
     s.close()
@@ -487,7 +585,7 @@ def case_grow_and_shrink_width(fail):
     if not shrunk_cols:
         fail("C-b C-o C-o did not observe any column dividers after shrink")
 
-    s.type("echo width-adjusted\r")
+    s.command("echo width-adjusted")
     if b"width-adjusted" not in s.output():
         fail("input failed to reach pane after growing and shrinking width")
     s.close()
@@ -498,11 +596,11 @@ def case_prefix_routes_verbs(fail):
     # being configured to send Option as Meta.
     s = Session()
     s.type("\x02n")  # C-b n -> new column, which exits control mode on its own
-    s.type("echo prefix-pane3\r")
+    s.command("echo prefix-pane3")
     if b"prefix-pane3" not in s.output():
         fail("C-b n failed to create a new column and accept input")
     s.type("\x02h")  # C-b h -> focus left, which exits control mode on its own
-    s.type("echo back-in-pane2\r")
+    s.command("echo back-in-pane2")
     if b"back-in-pane2" not in s.output():
         fail("C-b h failed to move focus left")
     s.close()
@@ -513,15 +611,17 @@ def case_control_mode_is_visible_and_escapable(fail):
     # appears with charcoal background (48;5;236) and the cursor hides
     # (DECTCEM), while the bottom status bar remains visible.
     s = Session()
-    s.type("echo before-mode\r")
+    s.command("echo before-mode")
     if cursor_visible(s.output()) is not True:
         fail("cursor was not visible before entering control mode")
     before = len(s.output())
 
     s.type("\x02")  # C-b, and stay there
-    entered = s.output()[before:]
-    if b"48;5;236" not in entered:
+    # Wait for the redraw rather than reading the instant after the
+    # keystroke: a starved frame tick has not drawn the hints bar yet.
+    if not wait_for_bytes(s, b"48;5;236", since=before):
         fail("entering control mode did not show charcoal hints bar (no 48;5;236 on the wire)")
+    entered = s.output()[before:]
     if cursor_visible(s.output()) is not False:
         fail("entering control mode did not hide the cursor")
     plain = strip_ansi(entered)
@@ -532,6 +632,13 @@ def case_control_mode_is_visible_and_escapable(fail):
     mid = len(s.output())
 
     s.type("\x1b")  # escape
+    # Escape's effect is another redraw; wait for the cursor to come
+    # back rather than sampling once.
+    try:
+        wait_until(lambda: cursor_visible(s.output()) is True, timeout=10.0,
+                   what="cursor restored after leaving control mode")
+    except TimeoutError:
+        pass
     if cursor_visible(s.output()) is not False and cursor_visible(s.output()) is None:
         fail("no cursor state observed after leaving control mode")
     if cursor_visible(s.output()) is not True:
@@ -539,7 +646,7 @@ def case_control_mode_is_visible_and_escapable(fail):
     if b"for commands" not in s.output():
         fail("leaving control mode did not retain the normal status line")
 
-    s.type("echo after-mode\r")
+    s.command("echo after-mode")
     if b"after-mode" not in s.output():
         fail("input did not reach the pane after leaving control mode")
     s.close()
@@ -629,7 +736,13 @@ def case_doubled_prefix_reaches_the_pane(fail):
     # needs it: on a canonical-mode pty the kernel's line discipline eats
     # some control bytes before cat ever reads them.
     s = Session()
-    s.type("stty -icanon -iexten -echo; cat -v\r", settle=1.3)
+    # Raw tty before the prefix bytes, observed via cat's own marker
+    # rather than inferred from quiet (issue #398).
+    if not run_command(s, "stty -icanon -iexten -echo; cat -v", "doubled-ready"):
+        fail("the pane never reached a raw tty; the prefix bytes would be eaten by the line discipline")
+        s.close()
+        return
+    settle_output(s.drainer, timeout=MIN_SETTLE)
     before = len(s.output())
     os.write(s.fd, b"\x02\x02")
     time.sleep(0.6)
@@ -645,7 +758,16 @@ def case_reclaimed_control_keys_pass_through(fail):
     # so these belong to the pane again -- ctrl+q is XON/XOFF resume and
     # ctrl+o is readline's operate-and-get-next.
     s = Session()
-    s.type("stty -icanon -iexten -ixon -echo; cat -v\r", settle=1.3)
+    # Wait for cat's own readiness marker, not for the screen to go
+    # quiet: a starved shell echoes the line and stays quiet *before*
+    # running stty, so settling would hand the case a tty still in
+    # canonical mode with -ixon unset -- and then the kernel swallows
+    # ctrl+q as XON (issue #398).
+    if not run_command(s, "stty -icanon -iexten -ixon -echo; cat -v", "reclaimed-ready"):
+        fail("the pane never reached a raw, -ixon tty; the key assertions would prove nothing")
+        s.close()
+        return
+    settle_output(s.drainer, timeout=MIN_SETTLE)
     before = len(s.output())
     for byte in (b"\x11", b"\x0f"):  # ctrl+q, ctrl+o
         os.write(s.fd, byte)
@@ -667,7 +789,7 @@ def case_custom_prefix_from_env(fail):
     if b"C-a for commands" not in out:
         fail("status line does not name the configured prefix")
     s.type("\x01n")  # C-a n -> new column, which exits control mode on its own
-    s.type("echo custom-prefix-pane\r")
+    s.command("echo custom-prefix-pane")
     if b"custom-prefix-pane" not in s.output():
         fail("the configured prefix did not route a verb")
     s.close()
@@ -842,7 +964,7 @@ def case_scroll_mode_marks_off_screen_panes(fail):
 
 def case_quit_restores_and_reaps(fail):
     s = Session()
-    s.type("echo before-quit\r")
+    s.command("echo before-quit")
     status = s.quit_and_reap()
     if status is None:
         fail("did not exit after a signal")
@@ -937,8 +1059,10 @@ def case_ctrl_repeats_control_mode(fail):
     if focus_pane_id(out, s.rows) != 2:
         fail(f"expected focus on pane 2, got {focus_pane_id(out, s.rows)}")
     # Typing must now reach the pane, which is the proof the mode ended.
-    s.type("echo ctrl-repeat-done\r")
-    if b"ctrl-repeat-done" not in s.output():
+    # Wait for the command's own output rather than the echo of the
+    # typed line: under load the echo can land while the shell is still
+    # starved, and the assertion would pass or fail on scheduling.
+    if not run_command(s, "echo ctrl-repeat-done", "ctrl-repeat-ran"):
         fail("still in control mode after an unmodified verb -- the mode did not exit")
     s.close()
 
@@ -947,7 +1071,7 @@ def case_unmodified_verb_exits_control_mode(fail):
     s = Session()
     s.type("\x02")
     s.type("l")
-    s.type("echo one-shot-done\r")
+    s.command("echo one-shot-done")
     if b"one-shot-done" not in s.output():
         fail("an unmodified verb did not leave control mode")
     s.close()
@@ -959,7 +1083,7 @@ def case_unknown_key_exits_control_mode(fail):
     s = Session()
     s.type("\x02")
     s.type("z")          # not a verb
-    s.type("echo unknown-exits\r")
+    s.command("echo unknown-exits")
     if b"unknown-exits" not in s.output():
         fail("an unknown key left the session stuck in control mode")
     s.close()
@@ -1001,7 +1125,7 @@ def case_help_overlay_opens_and_any_key_dismisses(fail):
     # confirm typing reaches the pane again.
     s.type("k", settle=1.0)
     s.type("\x1b", settle=0.5)
-    s.type("echo help-dismissed\r")
+    s.command("echo help-dismissed")
     if b"help-dismissed" not in s.output():
         fail("could not get back to typing after dismissing help")
     s.close()
@@ -1069,7 +1193,14 @@ def case_shell_control_keys_pass_through(fail):
     # and iexten first removes that kernel-level interception so this
     # only measures what the multiplexer itself does with the byte.
     s = Session()
-    s.type("stty -icanon -iexten -echo; cat -v\r", settle=1.3)
+    # Same reason as the reclaimed-keys case: the kernel's line
+    # discipline eats these bytes until stty has actually run, and
+    # "quiet" does not prove it has (issue #398).
+    if not run_command(s, "stty -icanon -iexten -echo; cat -v", "shellkeys-ready"):
+        fail("the pane never reached a raw tty; the key assertions would prove nothing")
+        s.close()
+        return
+    settle_output(s.drainer, timeout=MIN_SETTLE)
     before = len(s.output())
     for byte in (b"\x17", b"\x0c", b"\x0e", b"\x08"):  # ctrl+w l n h
         os.write(s.fd, byte)
@@ -1095,13 +1226,11 @@ def case_host_resize_resizes_panes(fail):
     # invariant 4). Rows changing is what proves SIGWINCH actually reached
     # the child at all.
     s = Session(cols=120, rows=30)
-    s.type("stty size\r", settle=1.4)
-    first = re.findall(rb"(\d+) (\d+)", s.output())
-    if not first:
+    before = pane_size(s, "host-resize initial")
+    if before is None:
         fail("could not read the pane's initial size")
         s.close()
         return
-    before = first[-1]
 
     mark = len(s.output())
     fcntl.ioctl(s.fd, termios.TIOCSWINSZ, struct.pack("HHHH", 20, 70, 0, 0))
@@ -1109,12 +1238,10 @@ def case_host_resize_resizes_panes(fail):
     while time.monotonic() < deadline and b"\x1b[20;" not in s.output()[mark:]:
         time.sleep(0.02)
     settle_output(s.drainer, timeout=2.0)
-    mark = len(s.output())
-    s.type("stty size\r", settle=1.6)
-    after = re.findall(rb"(\d+) (\d+)", s.output()[mark:])
-    if not after:
+    after = pane_size(s, "host-resize after")
+    if after is None:
         fail("pane produced no size output after the host resized")
-    elif after[-1] == before:
+    elif after == before:
         fail(f"pane size unchanged after host resize: {before} -- SIGWINCH never reached the child")
     s.close()
 
@@ -1129,13 +1256,12 @@ def case_partly_clipped_pane_keeps_full_width(fail):
     s = Session(cols=120, rows=30)
 
     s.type("\x02l")  # C-b l -> focus right, onto pane 2, which exits control mode on its own
-    s.type("stty size\r", settle=1.4)
-    first = re.findall(rb"(\d+) (\d+)", s.output())
-    if not first:
+    first = pane_size(s, "clipped initial")
+    if first is None:
         fail("could not read pane 2's initial size")
         s.close()
         return
-    before_cols = first[-1][1]
+    before_cols = first[1]
     s.type("\x02h")  # C-b h -> focus back to pane 1, leaving pane 2 unfocused, exits on its own
 
     # Narrow enough that two full-width columns no longer both fit: pane 1
@@ -1148,14 +1274,12 @@ def case_partly_clipped_pane_keeps_full_width(fail):
     settle_output(s.drainer, timeout=2.0)
 
     s.type("\x02l")  # C-b l -> focus pane 2, which exits control mode on its own
-    mark = len(s.output())
-    s.type("stty size\r", settle=1.6)
-    after = re.findall(rb"(\d+) (\d+)", s.output()[mark:])
-    if not after:
+    after = pane_size(s, "clipped after focus")
+    if after is None:
         fail("pane 2 produced no size output after being focused post-resize")
         s.close()
         return
-    after_cols = after[-1][1]
+    after_cols = after[1]
     if after_cols != before_cols:
         fail(
             f"partly-clipped pane's column width changed from "
@@ -1170,15 +1294,13 @@ def case_command_prompt_and_palette(fail):
     # 1. Test prompt spawn and cancellation with Esc
     s.type("\x02:", settle=1.0)
     s.type("\x1b", settle=1.0)
-    s.type("echo prompt-cancel-check\r", settle=0.5)
-    if b"prompt-cancel-check" not in s.output():
+    if not run_command(s, "echo prompt-cancel-check", "prompt-cancel-done"):
         fail("could not type in original pane after prompt was cancelled with Esc")
 
     # 2. Test palette spawn and cancellation with Esc
     s.type("\x02 ", settle=1.0)
     s.type("\x1b", settle=1.0)
-    s.type("echo palette-cancel-check\r", settle=0.5)
-    if b"palette-cancel-check" not in s.output():
+    if not run_command(s, "echo palette-cancel-check", "palette-cancel-done"):
         fail("could not type in original pane after palette was cancelled with Esc")
 
     s.close()
@@ -1232,7 +1354,7 @@ EMPTY_SYNC_UPDATE = b"\x1b[?2026h\x1b[?25h\x1b[?25l\x1b[?2026l"
 
 def case_no_empty_frames(fail):
     s = Session()
-    s.type("echo busy-frames\r")
+    s.command("echo busy-frames")
     n = s.output().count(EMPTY_SYNC_UPDATE)
     if n:
         fail(f"{n} empty synchronized updates written -- a frame was presented with nothing changed")
