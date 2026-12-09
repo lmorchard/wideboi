@@ -125,7 +125,7 @@ func parseCLI(args []string) (cliOptions, error) {
 			continue
 		}
 		arg := args[i]
-		if opts.subcommand == "" && (arg == "split" || arg == "send" || arg == "capture" || arg == "dump-pane" || arg == "pipe-pane" || arg == "close" || arg == "wait" || arg == "upgrade-server" || arg == "web" || arg == "prompt" || arg == "palette" || arg == "trust" || arg == "untrust" || arg == "rename-pane" || arg == "show-clipboard") {
+		if opts.subcommand == "" && (arg == "split" || arg == "send" || arg == "capture" || arg == "dump-pane" || arg == "pipe-pane" || arg == "close" || arg == "wait" || arg == "upgrade-server" || arg == "web" || arg == "prompt" || arg == "palette" || arg == "trust" || arg == "untrust" || arg == "rename-pane" || arg == "show-clipboard" || arg == "set-pane-status" || arg == "wait-output" || arg == "wait-status") {
 			opts.subcommand = arg
 			opts.subcommandArgs = args[i+1:]
 			opts.globalArgs = append([]string(nil), flagArgs...)
