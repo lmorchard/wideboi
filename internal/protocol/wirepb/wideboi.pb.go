@@ -4191,6 +4191,7 @@ type MsgSplitRequest struct {
 	Cwd           string                 `protobuf:"bytes,2,opt,name=cwd,proto3" json:"cwd,omitempty"`
 	AfterPaneId   int32                  `protobuf:"varint,3,opt,name=after_pane_id,json=afterPaneId,proto3" json:"after_pane_id,omitempty"`
 	Keep          bool                   `protobuf:"varint,4,opt,name=keep,proto3" json:"keep,omitempty"`
+	Label         string                 `protobuf:"bytes,5,opt,name=label,proto3" json:"label,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4251,6 +4252,13 @@ func (x *MsgSplitRequest) GetKeep() bool {
 		return x.Keep
 	}
 	return false
+}
+
+func (x *MsgSplitRequest) GetLabel() string {
+	if x != nil {
+		return x.Label
+	}
+	return ""
 }
 
 type MsgSplitResponse struct {
@@ -5991,12 +5999,13 @@ const file_internal_protocol_wirepb_wideboi_proto_rawDesc = "" +
 	"\x0fMsgWaitResponse\x12\x17\n" +
 	"\apane_id\x18\x01 \x01(\x05R\x06paneId\x12\x1b\n" +
 	"\texit_code\x18\x02 \x01(\x05R\bexitCode\x12\x14\n" +
-	"\x05error\x18\x03 \x01(\tR\x05error\"u\n" +
+	"\x05error\x18\x03 \x01(\tR\x05error\"\x8b\x01\n" +
 	"\x0fMsgSplitRequest\x12\x18\n" +
 	"\acommand\x18\x01 \x01(\tR\acommand\x12\x10\n" +
 	"\x03cwd\x18\x02 \x01(\tR\x03cwd\x12\"\n" +
 	"\rafter_pane_id\x18\x03 \x01(\x05R\vafterPaneId\x12\x12\n" +
-	"\x04keep\x18\x04 \x01(\bR\x04keep\"A\n" +
+	"\x04keep\x18\x04 \x01(\bR\x04keep\x12\x14\n" +
+	"\x05label\x18\x05 \x01(\tR\x05label\"A\n" +
 	"\x10MsgSplitResponse\x12\x17\n" +
 	"\apane_id\x18\x01 \x01(\x05R\x06paneId\x12\x14\n" +
 	"\x05error\x18\x02 \x01(\tR\x05error\"B\n" +

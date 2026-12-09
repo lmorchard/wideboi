@@ -40,6 +40,7 @@ var wireSchemaHashes = map[uint32]string{
 	28: "4f03942f5ed99698f4234e3c32158d6339d37f81c0ab3cb073d8ef367b21e1d3",
 	29: "c63c3f90654b73bae42cceebc2923c44ebe56da9f6915177cc6ccc974b2a8aa3",
 	30: "584f6600165060ebd66a7670e5fa969abbfcf43cec86124c1befb7ac14a9f391",
+	31: "e3a14036a600f58b8a1296e6c534e31a5c89136a203b850b2c2fbb6d4c500e1a",
 }
 
 func currentWireSchemaHash() (string, error) {

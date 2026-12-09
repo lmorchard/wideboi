@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"fmt"
+	"os/exec"
 	"strings"
 	"testing"
 	"time"
@@ -245,6 +246,25 @@ func waitFor(t *testing.T, ceiling time.Duration, what string, cond func() bool)
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
+}
+
+// TestSplitLabelNamesThePane pins split --label: the label becomes the
+// pane's custom title, visible in status and resolvable by name.
+func TestSplitLabelNamesThePane(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	s, tp := newControlFixture(t)
+
+	id := splitPane(t, ctx, s, tp, protocol.MsgSplitRequest{Command: "sleep 30", Label: "tests"})
+	p, ok := lookupPane(s, id)
+	if !ok {
+		t.Fatalf("pane %d not found after split", id)
+	}
+	title, has := p.CustomTitle()
+	if !has || title != "tests" {
+		t.Errorf("CustomTitle() = %q, %v; want \"tests\", true", title, has)
+	}
+	_ = exec.Command("pkill", "-f", "sleep 30").Run()
 }
 
 // TestKeptPaneSurvivesExit pins split --keep: the pane outlives its

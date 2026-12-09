@@ -418,6 +418,7 @@ message MsgSplitRequest {
   string cwd = 2;
   int32 after_pane_id = 3;
   bool keep = 4;
+  string label = 5;
 }
 
 message MsgSplitResponse {

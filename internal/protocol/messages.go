@@ -496,6 +496,9 @@ type MsgSplitRequest struct {
 	// Keep retains the pane, screen and exit code intact, after its
 	// process exits, until it is closed.
 	Keep bool `json:"keep"`
+	// Label names the pane (its custom title) so headless callers can
+	// address it by name instead of carrying the ID split prints.
+	Label string `json:"label,omitempty"`
 }
 
 // MsgSplitResponse returns the ID of the created pane or an error.
