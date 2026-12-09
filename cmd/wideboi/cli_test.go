@@ -44,6 +44,10 @@ func TestParseCLISubcommands(t *testing.T) {
 		{args: []string{"trust"}, wantSub: "trust"},
 		{args: []string{"untrust"}, wantSub: "untrust"},
 		{args: []string{"show-clipboard", "--json"}, wantSub: "show-clipboard"},
+		{args: []string{"set-pane-status", "working"}, wantSub: "set-pane-status"},
+		{args: []string{"set-pane-status", "input", "12"}, wantSub: "set-pane-status"},
+		{args: []string{"wait-output", "3", "pattern"}, wantSub: "wait-output"},
+		{args: []string{"wait-status", "3", "done"}, wantSub: "wait-status"},
 	}
 
 	for _, tc := range cases {
