@@ -93,6 +93,35 @@ func HandshakeServerWithin(conn net.Conn, socket string, ceiling time.Duration) 
 	return nil
 }
 
+// HandshakeServerUpgrade checks that the server on conn is a valid wideboi
+// server, completing the handshake for an upgrade without requiring exact
+// protocol version matching.
+func HandshakeServerUpgrade(conn net.Conn, socket string) error {
+	return HandshakeServerUpgradeWithin(conn, socket, transport.HandshakeCeiling)
+}
+
+func HandshakeServerUpgradeWithin(conn net.Conn, socket string, ceiling time.Duration) error {
+	if _, err := transport.HandshakeUpgradeWithin(conn, ceiling); err != nil {
+		conn.Close()
+		return DescribeHandshakeErr(socket, err, "")
+	}
+	return nil
+}
+
+// DialServerUpgrade connects to the session socket for an in-place upgrade,
+// completing the handshake across protocol version boundaries.
+func DialServerUpgrade(ctx context.Context, socket string) (net.Conn, error) {
+	var d net.Dialer
+	conn, err := d.DialContext(ctx, "unix", socket)
+	if err != nil {
+		return nil, fmt.Errorf("no wideboi server running at %s: %w", socket, err)
+	}
+	if err := HandshakeServerUpgrade(conn, socket); err != nil {
+		return nil, err
+	}
+	return conn, nil
+}
+
 // ResolveSocket finds the socket to connect to from inv, config, or environment.
 func ResolveSocket(inv Invocation) (string, error) {
 	if inv.Socket != "" {
@@ -201,14 +230,13 @@ func RPCOn[Resp any](ctx context.Context, cc *transport.ClientSocketConn, req tr
 	}
 }
 
-// RPCQuery connects, handshakes, sends a ClientMessage, and waits for a typed response.
-func RPCQuery[Resp any](ctx context.Context, inv Invocation, req transport.ClientMessage, timeout time.Duration) (Resp, error) {
+func rpcQueryWithDialer[Resp any](ctx context.Context, dial func(context.Context, string) (net.Conn, error), inv Invocation, req transport.ClientMessage, timeout time.Duration) (Resp, error) {
 	var zero Resp
 	socket, err := ResolveSocket(inv)
 	if err != nil {
 		return zero, err
 	}
-	conn, err := DialServer(ctx, socket)
+	conn, err := dial(ctx, socket)
 	if err != nil {
 		return zero, err
 	}
@@ -264,6 +292,17 @@ func RPCQuery[Resp any](ctx context.Context, inv Invocation, req transport.Clien
 			return resp, nil
 		}
 	}
+}
+
+// RPCQuery connects, handshakes, sends a ClientMessage, and waits for a typed response.
+func RPCQuery[Resp any](ctx context.Context, inv Invocation, req transport.ClientMessage, timeout time.Duration) (Resp, error) {
+	return rpcQueryWithDialer[Resp](ctx, DialServer, inv, req, timeout)
+}
+
+// RPCQueryUpgrade sends req and waits for a response of type Resp, completing
+// the handshake across protocol version boundaries for in-place server upgrades.
+func RPCQueryUpgrade[Resp any](ctx context.Context, inv Invocation, req transport.ClientMessage, timeout time.Duration) (Resp, error) {
+	return rpcQueryWithDialer[Resp](ctx, DialServerUpgrade, inv, req, timeout)
 }
 
 // SendVerb sends a Verb message to the server for the given paneID (or CallerPaneID).

@@ -3,6 +3,7 @@ package transport
 import (
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"os"
@@ -232,5 +233,60 @@ func TestHandshakeWithinWaitsForSlowPeer(t *testing.T) {
 	}
 	if err := run(20 * time.Millisecond); err == nil {
 		t.Fatal("slow peer under a 20ms ceiling succeeded")
+	}
+}
+
+func TestHandshakeUpgradeAcceptsMismatchedVersion(t *testing.T) {
+	a, b := net.Pipe()
+	defer a.Close()
+	defer b.Close()
+
+	// Server b speaks version 10
+	serverDone := make(chan error, 1)
+	go func() {
+		// Server writes its hello (version 10, pid 123)
+		if err := writeFrame(b, helloFrame(10, 123)); err != nil {
+			serverDone <- err
+			return
+		}
+		// Server reads client's hello
+		clientHello, err := readHello(b)
+		if err != nil {
+			serverDone <- err
+			return
+		}
+		// Server verifies client echoed version 10
+		if clientHello.Version != 10 {
+			serverDone <- fmt.Errorf("server got client version %d, want 10", clientHello.Version)
+			return
+		}
+		serverDone <- nil
+	}()
+
+	// Client a runs HandshakeUpgradeWithin (protocol.Version is 31)
+	peer, err := HandshakeUpgradeWithin(a, time.Second)
+	if err != nil {
+		t.Fatalf("HandshakeUpgradeWithin failed: %v", err)
+	}
+	if peer.Version != 10 || peer.PID != 123 {
+		t.Fatalf("peer = %+v, want version 10 pid 123", peer)
+	}
+	if err := <-serverDone; err != nil {
+		t.Fatalf("server side: %v", err)
+	}
+}
+
+func TestHandshakeUpgradeRejectsNonWideboiPeer(t *testing.T) {
+	a, b := net.Pipe()
+	defer a.Close()
+	defer b.Close()
+
+	go func() {
+		_, _ = b.Write([]byte{0xFF, 0xA0, 0x10, 0x00, 0x01, 0x02})
+	}()
+
+	_, err := HandshakeUpgradeWithin(a, time.Second)
+	if err == nil {
+		t.Fatal("expected error connecting to non-wideboi peer")
 	}
 }

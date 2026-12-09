@@ -504,3 +504,92 @@ func TestHandshakeServerWithinKeepsTimeoutApartFromMismatch(t *testing.T) {
 		t.Errorf("mismatch not reported as one: %v", err)
 	}
 }
+
+func TestDialServerUpgradeAcceptsMismatchedVersion(t *testing.T) {
+	dir := t.TempDir()
+	sock := filepath.Join(dir, "test.sock")
+	l, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	defer l.Close()
+
+	go func() {
+		conn, err := l.Accept()
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		// Server sends version 1
+		_ = writeMismatchHello(conn, 1, 999)
+		// Server reads client's hello
+		var header [4]byte
+		_, _ = io.ReadFull(conn, header[:])
+		payload := make([]byte, binary.BigEndian.Uint32(header[:]))
+		_, _ = io.ReadFull(conn, payload)
+	}()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+
+	conn, err := commands.DialServerUpgrade(ctx, sock)
+	if err != nil {
+		t.Fatalf("DialServerUpgrade failed: %v", err)
+	}
+	conn.Close()
+}
+
+func TestRPCQueryUpgradeAcrossVersionMismatch(t *testing.T) {
+	dir := t.TempDir()
+	sock := filepath.Join(dir, "test.sock")
+	l, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	defer l.Close()
+
+	go func() {
+		conn, err := l.Accept()
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		// Server speaks older version 10
+		_ = writeMismatchHello(conn, 10, 888)
+		// Read client's hello
+		var header [4]byte
+		_, _ = io.ReadFull(conn, header[:])
+		payload := make([]byte, binary.BigEndian.Uint32(header[:]))
+		_, _ = io.ReadFull(conn, payload)
+
+		// Read client's UpgradeRequest
+		req, err := readClientMsg(conn)
+		if err != nil {
+			return
+		}
+		upReq, ok := req.(protocol.MsgUpgradeRequest)
+		if !ok || upReq.BinPath != "/test/bin" {
+			return
+		}
+
+		// Respond with MsgUpgradeResponse
+		_ = writeServerMsg(conn, protocol.MsgUpgradeResponse{})
+	}()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+
+	inv := commands.Invocation{Socket: sock}
+	resp, err := commands.RPCQueryUpgrade[protocol.MsgUpgradeResponse](
+		ctx,
+		inv,
+		protocol.MsgUpgradeRequest{BinPath: "/test/bin"},
+		time.Second,
+	)
+	if err != nil {
+		t.Fatalf("RPCQueryUpgrade failed: %v", err)
+	}
+	if resp.Error != "" {
+		t.Errorf("unexpected error in response: %q", resp.Error)
+	}
+}
