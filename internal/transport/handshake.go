@@ -84,11 +84,11 @@ func HandshakeWithin(conn net.Conn, ceiling time.Duration) (Hello, error) {
 	if err != nil {
 		return Hello{}, err
 	}
-	if peer.Version != protocol.Version {
-		return peer, &MismatchError{Ours: protocol.Version, Theirs: peer.Version, PID: peer.PID}
-	}
 	if err := <-sent; err != nil {
 		return peer, fmt.Errorf("sending hello: %w", err)
+	}
+	if peer.Version != protocol.Version {
+		return peer, &MismatchError{Ours: protocol.Version, Theirs: peer.Version, PID: peer.PID}
 	}
 	return peer, nil
 }
@@ -132,4 +132,39 @@ func readHello(conn net.Conn) (Hello, error) {
 		Version: binary.BigEndian.Uint32(payload[8:]),
 		PID:     binary.BigEndian.Uint32(payload[12:]),
 	}, nil
+}
+
+// HandshakeUpgradeWithin performs a handshake specifically for an in-place
+// upgrade client. It reads the peer's hello, accepts any wideboi peer whose
+// helloMagic is valid regardless of protocol version, and completes the hello
+// exchange matching the peer's expected version so older servers accept the
+// connection.
+func HandshakeUpgradeWithin(conn net.Conn, ceiling time.Duration) (Hello, error) {
+	if err := VerifyPeerCredentials(conn); err != nil {
+		return Hello{}, fmt.Errorf("peer credential verification failed: %w", err)
+	}
+	_ = conn.SetDeadline(time.Now().Add(ceiling))
+	defer conn.SetDeadline(time.Time{})
+
+	peer, err := readHello(conn)
+	if err != nil {
+		return Hello{}, err
+	}
+
+	// Respond with a hello frame matching the server's version so older servers
+	// that enforce an exact match during handshake accept the upgrade request.
+	helloBytes := make([]byte, helloSize)
+	copy(helloBytes, helloMagic)
+	binary.BigEndian.PutUint32(helloBytes[8:], peer.Version)
+	binary.BigEndian.PutUint32(helloBytes[12:], uint32(os.Getpid()))
+
+	if err := writeFrame(conn, helloBytes); err != nil {
+		return peer, fmt.Errorf("sending upgrade hello: %w", err)
+	}
+	return peer, nil
+}
+
+// HandshakeUpgrade is HandshakeUpgradeWithin with HandshakeCeiling.
+func HandshakeUpgrade(conn net.Conn) (Hello, error) {
+	return HandshakeUpgradeWithin(conn, HandshakeCeiling)
 }

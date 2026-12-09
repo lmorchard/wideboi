@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"net"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -747,7 +748,24 @@ func errString(err error) string {
 // runUpgradeServer asks the running server to exec binPath, passing its state
 // and file descriptors across the upgrade boundary.
 func runUpgradeServer(cfg config.Config, binPath string) error {
-	resp, err := rpcQuery[protocol.MsgUpgradeResponse](cfg, protocol.MsgUpgradeRequest{BinPath: binPath}, 5*time.Second)
+	absBin, err := filepath.Abs(binPath)
+	if err != nil {
+		return fmt.Errorf("resolving binary path: %w", err)
+	}
+	fi, err := os.Stat(absBin)
+	if err != nil {
+		return fmt.Errorf("binary not found: %w", err)
+	}
+	if fi.Mode()&0111 == 0 {
+		return fmt.Errorf("binary %s is not executable", absBin)
+	}
+
+	resp, err := commands.RPCQueryUpgrade[protocol.MsgUpgradeResponse](
+		context.Background(),
+		commands.Invocation{Cfg: cfg},
+		protocol.MsgUpgradeRequest{BinPath: absBin},
+		5*time.Second,
+	)
 	if err != nil {
 		return err
 	}

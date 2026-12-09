@@ -3,7 +3,9 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"os/exec"
@@ -830,4 +832,116 @@ func TestPipePaneCLI(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "99999 not found") {
 		t.Fatalf("expected not found error, got %v", err)
 	}
+}
+
+func TestRunUpgradeServerAcrossVersionMismatch(t *testing.T) {
+	dir := t.TempDir()
+	sock := filepath.Join(dir, "server.sock")
+	binPath := filepath.Join(dir, "new-wideboi")
+
+	// Create executable dummy binary
+	if err := os.WriteFile(binPath, []byte("#!/bin/sh\nexit 0\n"), 0755); err != nil {
+		t.Fatalf("write dummy binary: %v", err)
+	}
+
+	l, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	defer l.Close()
+
+	// Simulated older server speaking protocol version 25
+	serverReceived := make(chan bool, 1)
+	go func() {
+		conn, err := l.Accept()
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+
+		// 1. Send server hello (version 25, pid 777)
+		payload := make([]byte, 16)
+		copy(payload, "WIDEBOI\x00")
+		binary.BigEndian.PutUint32(payload[8:], 25)
+		binary.BigEndian.PutUint32(payload[12:], 777)
+		var hdr [4]byte
+		binary.BigEndian.PutUint32(hdr[:], 16)
+		if _, err := conn.Write(hdr[:]); err != nil {
+			return
+		}
+		if _, err := conn.Write(payload); err != nil {
+			return
+		}
+
+		// 2. Read client hello
+		if _, err := io.ReadFull(conn, hdr[:]); err != nil {
+			return
+		}
+		clientHello := make([]byte, binary.BigEndian.Uint32(hdr[:]))
+		if _, err := io.ReadFull(conn, clientHello); err != nil {
+			return
+		}
+
+		// 3. Read client message (MsgUpgradeRequest)
+		if _, err := io.ReadFull(conn, hdr[:]); err != nil {
+			return
+		}
+		clientMsgBytes := make([]byte, binary.BigEndian.Uint32(hdr[:]))
+		if _, err := io.ReadFull(conn, clientMsgBytes); err != nil {
+			return
+		}
+		clientMsg, err := protocol.UnmarshalClient(clientMsgBytes)
+		if err != nil {
+			return
+		}
+		upReq, ok := clientMsg.(protocol.MsgUpgradeRequest)
+		if !ok || upReq.BinPath != binPath {
+			return
+		}
+
+		// 4. Send MsgUpgradeResponse (success)
+		respBytes, err := protocol.MarshalServer(protocol.MsgUpgradeResponse{})
+		if err != nil {
+			return
+		}
+		binary.BigEndian.PutUint32(hdr[:], uint32(len(respBytes)))
+		if _, err := conn.Write(hdr[:]); err != nil {
+			return
+		}
+		if _, err := conn.Write(respBytes); err != nil {
+			return
+		}
+		serverReceived <- true
+	}()
+
+	cfg := config.Config{Socket: sock}
+	if err := runUpgradeServer(cfg, binPath); err != nil {
+		t.Fatalf("runUpgradeServer failed across version mismatch: %v", err)
+	}
+
+	select {
+	case <-serverReceived:
+		// OK
+	case <-time.After(2 * time.Second):
+		t.Fatal("server never received upgrade request")
+	}
+
+	// Validation checks
+	t.Run("nonexistent binary", func(t *testing.T) {
+		err := runUpgradeServer(cfg, filepath.Join(dir, "no-such-binary"))
+		if err == nil || !strings.Contains(err.Error(), "binary not found") {
+			t.Fatalf("expected binary not found error, got %v", err)
+		}
+	})
+
+	t.Run("non-executable binary", func(t *testing.T) {
+		notExec := filepath.Join(dir, "not-exec")
+		if err := os.WriteFile(notExec, []byte("data"), 0644); err != nil {
+			t.Fatalf("write file: %v", err)
+		}
+		err := runUpgradeServer(cfg, notExec)
+		if err == nil || !strings.Contains(err.Error(), "is not executable") {
+			t.Fatalf("expected not executable error, got %v", err)
+		}
+	})
 }
