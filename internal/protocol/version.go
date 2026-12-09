@@ -45,4 +45,4 @@ package protocol
 // 28 adds wait-output and wait-status requests and responses (#377).
 // 29 adds collapsed column flag and collapse verbs (#386).
 // 30 adds MsgPaneClipboard and MsgShowClipboardRequest/Response for pane OSC 52 passthrough.
-const Version uint32 = 30
+const Version uint32 = 31

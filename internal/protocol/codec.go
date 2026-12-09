@@ -53,7 +53,7 @@ func MarshalClient(msg any) ([]byte, error) {
 	case MsgTrafficRequest:
 		env.Msg = &wirepb.ClientMessage_TrafficRequest{TrafficRequest: &wirepb.MsgTrafficRequest{}}
 	case MsgSplitRequest:
-		env.Msg = &wirepb.ClientMessage_SplitRequest{SplitRequest: &wirepb.MsgSplitRequest{Command: validUTF8(m.Command), Cwd: validUTF8(m.Cwd), AfterPaneId: int32(m.AfterPaneID), Keep: m.Keep}}
+		env.Msg = &wirepb.ClientMessage_SplitRequest{SplitRequest: &wirepb.MsgSplitRequest{Command: validUTF8(m.Command), Cwd: validUTF8(m.Cwd), AfterPaneId: int32(m.AfterPaneID), Keep: m.Keep, Label: validUTF8(m.Label)}}
 	case MsgSendInputRequest:
 		env.Msg = &wirepb.ClientMessage_SendInputRequest{SendInputRequest: &wirepb.MsgSendInputRequest{PaneId: int32(m.PaneID), Data: m.Data}}
 	case MsgCaptureRequest:
@@ -179,7 +179,7 @@ func UnmarshalClient(data []byte) (any, error) {
 	case *wirepb.ClientMessage_TrafficRequest:
 		return MsgTrafficRequest{}, nil
 	case *wirepb.ClientMessage_SplitRequest:
-		return MsgSplitRequest{Command: m.SplitRequest.Command, Cwd: m.SplitRequest.Cwd, AfterPaneID: int(m.SplitRequest.AfterPaneId), Keep: m.SplitRequest.Keep}, nil
+		return MsgSplitRequest{Command: m.SplitRequest.Command, Cwd: m.SplitRequest.Cwd, AfterPaneID: int(m.SplitRequest.AfterPaneId), Keep: m.SplitRequest.Keep, Label: m.SplitRequest.Label}, nil
 	case *wirepb.ClientMessage_SendInputRequest:
 		return MsgSendInputRequest{PaneID: int(m.SendInputRequest.PaneId), Data: m.SendInputRequest.Data}, nil
 	case *wirepb.ClientMessage_CaptureRequest:

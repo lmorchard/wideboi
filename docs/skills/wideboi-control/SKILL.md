@@ -10,6 +10,22 @@ pane ID, without attaching the interactive TUI. They talk to the session
 server over its UNIX socket. Each prints clean stdout for piping and exits 0
 on success, or non-zero with a message on stderr.
 
+## Pane addressing: ID or label
+
+Every command that takes a pane accepts either a numeric pane ID or a
+pane **label** — the name set by `split --label` or `rename-pane`:
+
+```bash
+PANE_ID=$(wideboi split --label tests make test)   # label is the handle
+wideboi wait tests                                  # no ID bookkeeping
+wideboi capture tests -S -n 50
+```
+
+A numeric argument is the ID it looks like; anything else is looked up
+as a label. A label naming more than one pane is an error listing the
+pane IDs (`ambiguous pane name "tests": 3, 7`). Labels resolve lazily:
+the numeric path costs no extra round trip.
+
 ## Session targeting
 
 By default, subcommands target the `default` session. To target a
@@ -32,6 +48,7 @@ when its last pane closes.
 
 ```bash
 PANE_ID=$(wideboi split)                          # a shell
+PANE_ID=$(wideboi split --label tests make test)  # a named shell
 PANE_ID=$(wideboi split 'make test && echo ok')   # one argument: a shell command line
 PANE_ID=$(wideboi split grep "a b" notes.txt)     # several arguments: argv, quoting kept
 PANE_ID=$(wideboi split --keep make test)         # keep the pane after make exits

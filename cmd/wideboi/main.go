@@ -169,9 +169,10 @@ func printHelp(w io.Writer) {
                              Show the layout snapshot and pane statuses
   wideboi [flags] status --traffic [--json]
                              Show pane updates and bytes sent to each client
-  wideboi [flags] split [--cwd <dir>] [--after <pane-id>] [--keep] [command...]
+  wideboi [flags] split [--cwd <dir>] [--after <pane-id>] [--keep] [--label <name>] [command...]
                              Create a pane, optionally run command, and print its ID;
-                             --keep retains it, screen and exit code, after it exits
+                             --keep retains it, screen and exit code, after it exits;
+                             --label names the pane so commands can address it by name
   wideboi [flags] send <pane-id> <text> [--enter|-e]
                              Send input to a pane (literal by default; -e adds Enter;
                              quote text containing spaces)
@@ -208,6 +209,11 @@ func printHelp(w io.Writer) {
   wideboi desktop            Open the local desktop session manager (desktop build)
   wideboi version            Display version information
   wideboi help               Show this help text
+
+Pane arguments accept a pane ID or a pane label (the name given by
+split --label or rename-pane). A numeric argument is the ID; anything
+else is looked up as a label, and a label naming more than one pane is
+an error listing the pane IDs.
 
 Flags:
   -c, --config <path>    Path to TOML configuration file

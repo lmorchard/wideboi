@@ -242,6 +242,9 @@ func (s *Server) handleSplitRequestLocked(tp transport.Transport, m protocol.Msg
 	if err != nil {
 		eff.splitResp = &protocol.MsgSplitResponse{Error: err.Error()}
 	} else {
+		if m.Label != "" {
+			p.SetCustomTitle(m.Label)
+		}
 		eff.splitResp = &protocol.MsgSplitResponse{PaneID: p.ID()}
 		eff.createdPaneID = p.ID()
 		eff.focusTargetID = p.ID()

@@ -339,12 +339,13 @@ func TestRenamePaneSubcommand(t *testing.T) {
 		t.Fatalf("gotTitle = %q after clear, want empty", gotTitle)
 	}
 
-	// 4. Error outside session without pane ID
+	// 4. Outside a session, a non-numeric argument is a label lookup
+	// and fails clearly when no server can answer it (#406).
 	t.Setenv("WIDEBOI_PANE_ID", "")
 	stderr.Reset()
 	err = runRenamePane(cfg, []string{"No Pane"}, &stderr)
-	if err == nil || !strings.Contains(err.Error(), "pane-id required") {
-		t.Fatalf("expected pane-id required error, got %v", err)
+	if err == nil || !strings.Contains(err.Error(), "No Pane") {
+		t.Fatalf("expected a label-resolution error naming the pane, got %v", err)
 	}
 
 	// 5. Error with non-existent pane ID
@@ -662,11 +663,12 @@ func TestDumpPaneCLI(t *testing.T) {
 		t.Fatalf("expected pane-id required error, got %v", err)
 	}
 
-	// 8. Error with invalid pane ID
+	// 8. A non-numeric argument is a label lookup (#406); with no
+	// server to answer it, the error names the pane it could not find.
 	stderr.Reset()
 	err = runDumpPane(cfg, []string{"abc"}, &stdout, &stderr)
-	if err == nil || !strings.Contains(err.Error(), "invalid pane id") {
-		t.Fatalf("expected invalid pane id error, got %v", err)
+	if err == nil || !strings.Contains(err.Error(), "abc") {
+		t.Fatalf("expected a label-resolution error naming the pane, got %v", err)
 	}
 
 	// 9. Error with non-existent pane ID

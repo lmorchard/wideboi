@@ -149,11 +149,13 @@ func runSplit(cfg config.Config, globalArgs []string, args []string, stdout, std
 	var cwd string
 	var after int
 	var keep bool
+	var label string
 	var session, socket string
 
 	fs.StringVar(&cwd, "cwd", "", "working directory for new pane")
 	fs.BoolVar(&keep, "keep", false, "keep the pane, screen and exit code, after its process exits")
 	fs.IntVar(&after, "after", 0, "insert pane after specified pane ID")
+	fs.StringVar(&label, "label", "", "name the pane, so commands can address it by name instead of ID")
 	addTargetFlags(fs, &session, &socket)
 
 	// Not reorderFlags: split's flags end where the command begins, so
@@ -177,6 +179,7 @@ func runSplit(cfg config.Config, globalArgs []string, args []string, stdout, std
 		Cwd:         cwd,
 		AfterPaneID: after,
 		Keep:        keep,
+		Label:       label,
 	}
 
 	serverFlags := append([]string(nil), globalArgs...)
@@ -247,9 +250,9 @@ func runSend(cfg config.Config, args []string, stderr io.Writer) error {
 		return fmt.Errorf("usage: wideboi send [flags] <pane-id> <text> (quote text containing spaces)")
 	}
 
-	paneID, err := strconv.Atoi(rest[0])
+	paneID, err := resolvePaneArg(cfg, rest[0])
 	if err != nil {
-		return fmt.Errorf("invalid pane id %q: %w", rest[0], err)
+		return err
 	}
 
 	data := []byte(rest[1])
@@ -382,9 +385,9 @@ func runDumpPane(cfg config.Config, args []string, stdout, stderr io.Writer) err
 	targetID := callerID
 	rest := fs.Args()
 	if len(rest) > 0 {
-		id, err := strconv.Atoi(rest[0])
+		id, err := resolvePaneArg(cfg, rest[0])
 		if err != nil {
-			return fmt.Errorf("invalid pane id %q: %w", rest[0], err)
+			return err
 		}
 		targetID = id
 	} else if targetID <= 0 {
@@ -467,9 +470,9 @@ func runPipePane(cfg config.Config, args []string, stdout, stderr io.Writer) err
 	targetID := callerID
 	rest := fs.Args()
 	if len(rest) > 0 {
-		id, err := strconv.Atoi(rest[0])
+		id, err := resolvePaneArg(cfg, rest[0])
 		if err != nil {
-			return fmt.Errorf("invalid pane id %q: %w", rest[0], err)
+			return err
 		}
 		targetID = id
 	} else if targetID <= 0 {
@@ -566,9 +569,9 @@ func runClose(cfg config.Config, args []string, stderr io.Writer) error {
 		return fmt.Errorf("usage: wideboi close [flags] <pane-id>")
 	}
 
-	paneID, err := strconv.Atoi(rest[0])
+	paneID, err := resolvePaneArg(cfg, rest[0])
 	if err != nil {
-		return fmt.Errorf("invalid pane id %q: %w", rest[0], err)
+		return err
 	}
 
 	req := protocol.MsgClosePaneRequest{
@@ -630,28 +633,31 @@ func runRenamePane(cfg config.Config, args []string, stderr io.Writer) error {
 				clear = true
 			}
 		} else {
-			id, err := strconv.Atoi(rest[0])
+			id, err := resolvePaneArg(cfg, rest[0])
 			if err != nil {
-				return fmt.Errorf("usage: wideboi rename-pane [flags] <pane-id> [title] (pane-id required outside wideboi pane)")
+				return err
 			}
 			targetID = id
 			clear = true
 		}
 	default:
-		id, err := strconv.Atoi(rest[0])
-		if err != nil {
-			if callerID > 0 {
-				targetID = callerID
-				title = strings.Join(rest, " ")
-			} else {
-				return fmt.Errorf("invalid pane id %q: %w", rest[0], err)
+		if isNumericPaneArg(rest[0]) {
+			id, err := resolvePaneArg(cfg, rest[0])
+			if err != nil {
+				return err
 			}
-		} else {
 			targetID = id
 			title = strings.Join(rest[1:], " ")
 			if title == "" {
 				clear = true
 			}
+		} else if callerID > 0 {
+			// Outside a pane with a non-numeric first argument, the
+			// arguments are the title for the calling pane.
+			targetID = callerID
+			title = strings.Join(rest, " ")
+		} else {
+			return fmt.Errorf("usage: wideboi rename-pane [flags] <pane-id> [title] (pane-id required outside wideboi pane)")
 		}
 	}
 
@@ -705,7 +711,11 @@ func runSetPaneStatus(cfg config.Config, args []string, stderr io.Writer) error 
 	targetID := callerID
 
 	// Support both: set-pane-status <status> [id] AND set-pane-status <id> <status>
-	if id, err := strconv.Atoi(rest[0]); err == nil && id > 0 {
+	if isNumericPaneArg(rest[0]) {
+		id, err := resolvePaneArg(cfg, rest[0])
+		if err != nil {
+			return err
+		}
 		targetID = id
 		if len(rest) > 1 {
 			statusWord = rest[1]
@@ -713,11 +723,11 @@ func runSetPaneStatus(cfg config.Config, args []string, stderr io.Writer) error 
 	} else {
 		statusWord = rest[0]
 		if len(rest) > 1 {
-			if id, err := strconv.Atoi(rest[1]); err == nil && id > 0 {
-				targetID = id
-			} else {
-				return fmt.Errorf("invalid pane id %q: %w", rest[1], err)
+			id, err := resolvePaneArg(cfg, rest[1])
+			if err != nil {
+				return err
 			}
+			targetID = id
 		}
 	}
 
@@ -791,9 +801,9 @@ func runWait(cfg config.Config, args []string, stderr io.Writer) (int, error) {
 	if len(rest) != 1 {
 		return 0, fmt.Errorf("usage: wideboi wait [--timeout <duration>] <pane-id>")
 	}
-	paneID, err := strconv.Atoi(rest[0])
+	paneID, err := resolvePaneArg(cfg, rest[0])
 	if err != nil {
-		return 0, fmt.Errorf("invalid pane id %q: %w", rest[0], err)
+		return 0, err
 	}
 
 	resp, err := rpcQuery[protocol.MsgWaitResponse](cfg, protocol.MsgWaitRequest{PaneID: paneID}, timeout)
@@ -844,7 +854,11 @@ func runWaitOutput(cfg config.Config, args []string, stdout, stderr io.Writer) (
 	}
 
 	if len(rest) > 0 {
-		if id, err := strconv.Atoi(rest[0]); err == nil && id > 0 {
+		if isNumericPaneArg(rest[0]) {
+			id, err := resolvePaneArg(cfg, rest[0])
+			if err != nil {
+				return 0, err
+			}
 			targetID = id
 			if len(rest) > 1 && match == "" && regex == "" {
 				match = strings.Join(rest[1:], " ")
@@ -915,7 +929,11 @@ func runWaitStatus(cfg config.Config, args []string, stdout, stderr io.Writer) (
 	}
 
 	if len(rest) > 0 {
-		if id, err := strconv.Atoi(rest[0]); err == nil && id > 0 {
+		if isNumericPaneArg(rest[0]) {
+			id, err := resolvePaneArg(cfg, rest[0])
+			if err != nil {
+				return 0, err
+			}
 			targetID = id
 			if len(rest) > 1 && until == "" {
 				until = rest[1]
