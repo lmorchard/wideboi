@@ -40,10 +40,22 @@ DIVIDER = "[│┃]".encode()
 # column may ride on the cursor's position left over from the previous
 # write with no cursor move of its own. But whenever a divider's column
 # actually changes, that new position requires an absolute cursor move
-# (optionally followed by an SGR reset) right before the glyph -- so this
-# reliably surfaces *new* divider columns appearing in a byte range,
-# which is exactly the signal a column-width change should produce.
-DIVIDER_CUP = re.compile(rb"\x1b\[(\d+);(\d+)H(?:\x1b\[[0-9;]*m)*" + DIVIDER)
+# (optionally followed by an SGR reset) before the glyph -- so this
+# surfaces *new* divider columns appearing in a byte range, which is
+# exactly the signal a column-width change should produce.
+#
+# Since the renderer's incremental-damage rewrite (upstream ultraviolet
+# #245) a row can also be repainted with the cells *before* the glyph
+# written out first: `ESC[2;81H` then the padding spaces, then the
+# glyph. Those spaces are real cells at columns of their own, so the
+# glyph's true column is the cursor move's column plus however many
+# padding characters preceded it. Matching the run of spaces/SGR and
+# adding its length keeps the reported column the position the divider
+# was actually drawn at, which is what the assertions are about.
+DIVIDER_CUP = re.compile(
+    rb"\x1b\[(\d+);(\d+)H((?:\x1b\[[0-9;]*m|[ ])*)" + DIVIDER
+)
+_SGR = re.compile(rb"\x1b\[[0-9;]*m")
 # The status line's "focus: [pane N ★]" prefix is only ever transmitted once
 # (the first frame). After that the diffing renderer only rewrites the
 # digit itself, addressed by an absolute cursor move to column 14 of the
@@ -74,8 +86,16 @@ def focus_pane_id(out: bytes, status_row: int) -> int | None:
 
 
 def divider_columns(out: bytes) -> set[int]:
-    """Columns where a divider glyph was drawn via an absolute cursor move."""
-    return {int(c) for _, c in DIVIDER_CUP.findall(out)}
+    """Columns where a divider glyph was drawn via an absolute cursor move.
+
+    A repaint may write the row's leading cells before the glyph, so the
+    cursor move names the start of that run, not the divider itself; the
+    padding's length (SGR stripped) is what turns it back into a column.
+    """
+    cols = set()
+    for _row, col, padding in DIVIDER_CUP.findall(out):
+        cols.add(int(col) + len(_SGR.sub(b"", padding)))
+    return cols
 
 
 # Cursor visibility is the one part of control mode that is assertable
