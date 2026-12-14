@@ -45,6 +45,15 @@ export class WideboiApp extends LitElement {
   private paneStrip!: HTMLElement;
 
   private client: WideboiClient | null = null;
+  // A visibility return reconnects only after a connection was attempted and
+  // the user has not explicitly quit or detached.
+  private connectionAttempted = false;
+  private userDisconnected = false;
+  private readonly visibilityHandler = () => {
+    if (typeof document === 'undefined' || document.visibilityState !== 'visible') return;
+    if (!this.isConnected || this.connected || !this.connectionAttempted || this.userDisconnected) return;
+    this.connectClient();
+  };
   // Present only with ?stats=1; everything downstream treats undefined as off.
   private readonly stats = (typeof window !== 'undefined' && statsEnabled(window.location.search)) ? new RenderStats() : undefined;
   private panes = new PaneStore(this.stats);
@@ -449,6 +458,10 @@ export class WideboiApp extends LitElement {
 
   connectedCallback() {
     super.connectedCallback();
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', this.visibilityHandler);
+      document.addEventListener('visibilitychange', this.visibilityHandler);
+    }
     if (typeof window !== 'undefined' && !this.token) {
       this.token = consumeLinkToken(window.location, window.history);
     }
@@ -484,6 +497,7 @@ export class WideboiApp extends LitElement {
 
   disconnectedCallback() {
     super.disconnectedCallback();
+    if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', this.visibilityHandler);
     this.mobileDirectController.detach();
     this.listeners?.abort();
     this.listeners = undefined;
@@ -535,6 +549,8 @@ export class WideboiApp extends LitElement {
   }
 
   private connectClient() {
+    this.connectionAttempted = true;
+    this.userDisconnected = false;
     if (this.client) {
       this.client.disconnect();
     }
@@ -982,11 +998,13 @@ export class WideboiApp extends LitElement {
       e.preventDefault();
     },
     quit: (_action, e) => {
+      this.userDisconnected = true;
       this.client?.send({ case: 'shutdown', value: {} });
       this.client?.disconnect();
       e.preventDefault();
     },
     detach: (_action, e) => {
+      this.userDisconnected = true;
       this.client?.send({ case: 'detach', value: {} });
       this.client?.disconnect();
       e.preventDefault();
@@ -1720,10 +1738,12 @@ export class WideboiApp extends LitElement {
         break;
       case 'quit':
       case 'q':
+        this.userDisconnected = true;
         this.client?.send({ case: 'shutdown', value: {} });
         break;
       case 'detach':
       case 'd':
+        this.userDisconnected = true;
         this.client?.send({ case: 'detach', value: {} });
         break;
       case 'move-left':
