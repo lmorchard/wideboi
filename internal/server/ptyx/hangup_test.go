@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
@@ -46,6 +47,44 @@ func TestHangupLeavesANohupJobRunning(t *testing.T) {
 	if !processExists(tag) {
 		t.Fatal("a nohup'd job did not survive the hangup -- something is reaping again")
 	}
+}
+
+// TestGitHubActionsHangupDiagnostic is temporary instrumentation for #410.
+// It runs only on the hosted Linux runner and fails with the job's own log so
+// the CI output shows whether the planted process started, exited, or was
+// signalled.
+func TestGitHubActionsHangupDiagnostic(t *testing.T) {
+	if os.Getenv("GITHUB_ACTIONS") != "true" {
+		t.Skip("hosted-runner diagnostic; see #410")
+	}
+	dir := t.TempDir()
+	p, err := ptyx.Spawn([]string{"/bin/sh"}, 40, 10, dir)
+	if err != nil {
+		t.Fatalf("Spawn: %v", err)
+	}
+	script := `#!/bin/sh
+echo "script-start pid=$$ ppid=$PPID" > diag.log
+./"$1" 30 &
+child=$!
+echo "child=$child" >> diag.log
+sleep 0.3
+cat /proc/$child/status >> diag.log 2>&1
+wait $child
+echo "wait=$?" >> diag.log
+`
+	if err := os.WriteFile(filepath.Join(dir, "diag.sh"), []byte(script), 0o755); err != nil {
+		t.Fatalf("write diag script: %v", err)
+	}
+	tag := fmt.Sprintf("wideboi-nohup-%d", time.Now().UnixNano())
+	cmd := fmt.Sprintf("%s && chmod +x diag.sh && nohup ./diag.sh %s >/dev/null 2>&1 &\n", linkSleepAs(tag), tag)
+	if _, err := io.WriteString(p.Master, cmd); err != nil {
+		t.Fatalf("write to pty: %v", err)
+	}
+	started := waitForProcess(t, tag, true, 5*time.Second)
+	t.Cleanup(func() { _ = exec.Command("pkill", "-f", tag).Run() })
+	logBytes, _ := os.ReadFile(filepath.Join(dir, "diag.log"))
+	psBytes, _ := exec.Command("ps", "-axo", "pid,ppid,stat,comm,args").Output()
+	t.Fatalf("#410 diagnostic: started=%v\n--- diag.log ---\n%s\n--- ps ---\n%s", started, logBytes, psBytes)
 }
 
 func TestHangupEndsAnInteractiveShell(t *testing.T) {
