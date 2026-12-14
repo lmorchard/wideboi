@@ -64,6 +64,11 @@ pinned versions. These behaviors have already surprised us:
   handler is dropped silently: `logf` is a no-op without `SetLogger`. When a
   pane program's escape sequence "does nothing", check `RegisterOscHandler`
   in `grid.go` before suspecting the program.
+- An OSC handler runs inside `SafeEmulator.Write`, which holds `se.mu`.
+  Calling `SafeEmulator.SendText` from the handler self-deadlocks; write the
+  reply through the embedded `Emulator.SendText` (or `InputPipe`) instead.
+  OSC 7501's feature-detection reply (see `programstatus.go`) is the first
+  handler that needed to answer.
 
 Keep `term.Grid` narrow so upstream fixes stay behind one interface.
 
