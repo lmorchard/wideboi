@@ -62,29 +62,29 @@ func TestGitHubActionsHangupDiagnostic(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Spawn: %v", err)
 	}
-	script := `#!/bin/sh
-echo "script-start pid=$$ ppid=$PPID" > diag.log
-./"$1" 30 &
-child=$!
-echo "child=$child" >> diag.log
-sleep 0.3
-cat /proc/$child/status >> diag.log 2>&1
-wait $child
-echo "wait=$?" >> diag.log
-`
-	if err := os.WriteFile(filepath.Join(dir, "diag.sh"), []byte(script), 0o755); err != nil {
-		t.Fatalf("write diag script: %v", err)
-	}
 	tag := fmt.Sprintf("wideboi-nohup-%d", time.Now().UnixNano())
-	cmd := fmt.Sprintf("%s && chmod +x diag.sh && nohup ./diag.sh %s >/dev/null 2>&1 &\n", linkSleepAs(tag), tag)
+	link := linkSleepAs(tag)
+	cmd := fmt.Sprintf(`{ command -v sleep; %s; echo ln=$?; readlink ./%s; } > diag.setup 2>&1
+nohup ./%s 300 >/dev/null 2>&1 &
+pid=$!
+echo pid=$pid > diag.run
+sleep 0.2
+if kill -0 $pid 2>/dev/null; then echo alive > diag.alive; kill -TERM $pid; else echo dead > diag.alive; fi
+cat /proc/$pid/status > diag.status 2>&1
+ps -o pid,ppid,stat,comm,args -p $pid > diag.ps 2>&1
+wait $pid
+echo wait=$? > diag.wait
+`, link, tag, tag)
 	if _, err := io.WriteString(p.Master, cmd); err != nil {
 		t.Fatalf("write to pty: %v", err)
 	}
-	started := waitForProcess(t, tag, true, 5*time.Second)
-	t.Cleanup(func() { _ = exec.Command("pkill", "-f", tag).Run() })
-	logBytes, _ := os.ReadFile(filepath.Join(dir, "diag.log"))
-	psBytes, _ := exec.Command("ps", "-axo", "pid,ppid,stat,comm,args").Output()
-	t.Fatalf("#410 diagnostic: started=%v\n--- diag.log ---\n%s\n--- ps ---\n%s", started, logBytes, psBytes)
+	time.Sleep(500 * time.Millisecond)
+	read := func(name string) string {
+		b, _ := os.ReadFile(filepath.Join(dir, name))
+		return string(b)
+	}
+	t.Fatalf("#410 direct diagnostic\n--- setup ---\n%s\n--- run ---\n%s\n--- alive ---\n%s\n--- status ---\n%s\n--- ps ---\n%s\n--- wait ---\n%s",
+		read("diag.setup"), read("diag.run"), read("diag.alive"), read("diag.status"), read("diag.ps"), read("diag.wait"))
 }
 
 func TestHangupEndsAnInteractiveShell(t *testing.T) {
