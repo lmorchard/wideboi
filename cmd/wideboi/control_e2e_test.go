@@ -426,10 +426,13 @@ func TestWaitAnsweredWhenSessionEnds(t *testing.T) {
 	}
 	t.Cleanup(func() { os.RemoveAll(dir) })
 
-	// kill-session: the hangup kills sleep, so the waiter gets SIGHUP's 129.
+	// kill-session: the hangup kills sleep, so the waiter gets SIGHUP's
+	// 129. TERM is ignored on purpose: this runs under `make -j` beside
+	// the pty suites, and a signal to a reused pid from one of those
+	// must not be able to turn the hangup's 129 into 143.
 	sock := filepath.Join(dir, "k.sock")
 	t.Cleanup(func() { runWideboi(t, bin, sock, "kill-session") })
-	out, errOut, code := runWideboi(t, bin, sock, "split", "--keep", "sleep 30")
+	out, errOut, code := runWideboi(t, bin, sock, "split", "--keep", "trap '' TERM; sleep 30")
 	if code != 0 {
 		t.Fatalf("split: exit %d, %s", code, errOut)
 	}
@@ -445,7 +448,7 @@ func TestWaitAnsweredWhenSessionEnds(t *testing.T) {
 	// session's teardown closes its connection.
 	sock2 := filepath.Join(dir, "l.sock")
 	t.Cleanup(func() { runWideboi(t, bin, sock2, "kill-session") })
-	out, errOut, code = runWideboi(t, bin, sock2, "split", "--keep", "trap '' HUP; sleep 5")
+	out, errOut, code = runWideboi(t, bin, sock2, "split", "--keep", "trap '' HUP TERM; sleep 5")
 	if code != 0 {
 		t.Fatalf("split: exit %d, %s", code, errOut)
 	}
