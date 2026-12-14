@@ -241,6 +241,15 @@ type vtGrid struct {
 	status        atomic.Int32
 	lastWriteTime atomic.Pointer[time.Time]
 
+	// OSC 7501 (Program Status Protocol) records, one per reported id.
+	// The aggregate state lives in status; these records only decide the
+	// next aggregate and which reports the shell-prompt lifetime drops.
+	// See programstatus.go.
+	programStatusMu            sync.Mutex
+	programStatusRecords       map[string]osc7501Record
+	programStatusSeq           uint64
+	programStatusAuthoritative atomic.Bool
+
 	// title is written from the emulator's parse path (inside Write)
 	// and read from the broadcast path, so it is atomic for the same
 	// reason cursorVisible is.
@@ -368,6 +377,8 @@ func NewVTWithTimeouts(cols, rows int, idle, inactivity time.Duration) Grid {
 		},
 	})
 
+	g.em.RegisterOscHandler(7501, g.handleOSC7501)
+
 	g.em.RegisterOscHandler(133, func(data []byte) bool {
 		// x/vt hands OSC handlers the whole payload, command number
 		// included -- "133;A", not "A". ansi.Parser.parseStringCmd
@@ -390,14 +401,36 @@ func NewVTWithTimeouts(cols, rows int, idle, inactivity time.Duration) Grid {
 			// both back to back on every prompt. Mapping B to Working
 			// would clobber A microseconds later and leave an idle
 			// shell reading as busy, so both mean "waiting on you".
+			//
+			// A report's working and blocked records end with the
+			// command, per OSC 7501's lifetime rules. done and error
+			// survive the prompt; a record that remains owns the
+			// status until replaced or cleared.
+			if parts[1] == "A" {
+				g.dropTransientOSC7501()
+			}
+			if st, ok := g.osc7501Aggregate(); ok {
+				g.status.Store(int32(st))
+				g.programStatusAuthoritative.Store(true)
+				g.sawAuthoritativeStatus.Store(true)
+				return true
+			}
 			st = protocol.StatusNeedsInput
 		case "C":
+			// A new command starts: any record left from the previous
+			// one is stale. done and error survive a prompt, but not
+			// new work.
+			g.clearOSC7501()
 			st = protocol.StatusWorking
 		case "D":
 			// Bare "D" and "D;0" are success; any other exit-code
 			// field is a failure. Split rather than match a ";0"
 			// suffix: the payload may carry trailing key=value
 			// fields, so "133;D;0;aid=1" is still a success.
+			//
+			// The process exited, so working and blocked records are
+			// stale even if the program never sent its own done report.
+			g.dropTransientOSC7501()
 			st = protocol.StatusDone
 			if len(parts) > 2 && parts[2] != "" && parts[2] != "0" {
 				st = protocol.StatusFailed
@@ -412,6 +445,7 @@ func NewVTWithTimeouts(cols, rows int, idle, inactivity time.Duration) Grid {
 		}
 
 		g.status.Store(int32(st))
+		g.programStatusAuthoritative.Store(false)
 		g.sawAuthoritativeStatus.Store(true)
 		return true
 	})
@@ -678,7 +712,11 @@ func (g *vtGrid) Status() protocol.PaneStatus {
 	}
 
 	if g.sawAuthoritativeStatus.Load() {
-		if st == protocol.StatusWorking && t != nil && time.Since(*t) > inactivityLimit {
+		// A silent OSC 7501 working record stays working: the protocol
+		// has no heartbeat and says a terminal must not require one. OSC
+		// 133 and OSC 9;4 working keep the inactivity fallback, which
+		// catches a command that stopped producing output.
+		if st == protocol.StatusWorking && !g.programStatusAuthoritative.Load() && t != nil && time.Since(*t) > inactivityLimit {
 			return protocol.StatusInterrupted
 		}
 		return st
@@ -1230,6 +1268,15 @@ func (g *vtGrid) RestoreSnapshot(snap *GridSnapshot) {
 		g.keypadApp.Store(true)
 		_, _ = g.em.Write([]byte("\033[?66h"))
 	}
+	// Program status records are not part of the snapshot. Restoring
+	// status alone would leave a working record whose next lifetime event
+	// could never drop it, so clear the records and let the restored
+	// status decay through the existing timeout instead.
+	g.programStatusMu.Lock()
+	g.programStatusRecords = nil
+	g.programStatusSeq = 0
+	g.programStatusMu.Unlock()
+	g.programStatusAuthoritative.Store(false)
 	g.status.Store(snap.Status)
 	if snap.Status == int32(protocol.StatusWorking) {
 		now := time.Now()
