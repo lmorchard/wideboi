@@ -64,8 +64,8 @@ func TestGitHubActionsHangupDiagnostic(t *testing.T) {
 	}
 	tag := fmt.Sprintf("wideboi-nohup-%d", time.Now().UnixNano())
 	link := linkSleepAs(tag)
-	cmd := fmt.Sprintf(`{ command -v sleep; %s; echo ln=$?; readlink ./%s; } > diag.setup 2>&1
-nohup ./%s 300 >/dev/null 2>&1 &
+	cmd := fmt.Sprintf(`{ pwd; command -v nohup; ls -l "$(command -v nohup)"; command -v sleep; %s; echo ln=$?; readlink ./%s; ls -l ./%s; ./%s 1; echo fg=$?; } > diag.setup 2>&1
+nohup ./%s 300 > diag.out 2> diag.err &
 pid=$!
 echo pid=$pid > diag.run
 sleep 0.2
@@ -74,7 +74,7 @@ cat /proc/$pid/status > diag.status 2>&1
 ps -o pid,ppid,stat,comm,args -p $pid > diag.ps 2>&1
 wait $pid
 echo wait=$? > diag.wait
-`, link, tag, tag)
+`, link, tag, tag, tag, tag)
 	if _, err := io.WriteString(p.Master, cmd); err != nil {
 		t.Fatalf("write to pty: %v", err)
 	}
@@ -83,8 +83,8 @@ echo wait=$? > diag.wait
 		b, _ := os.ReadFile(filepath.Join(dir, name))
 		return string(b)
 	}
-	t.Fatalf("#410 direct diagnostic\n--- setup ---\n%s\n--- run ---\n%s\n--- alive ---\n%s\n--- status ---\n%s\n--- ps ---\n%s\n--- wait ---\n%s",
-		read("diag.setup"), read("diag.run"), read("diag.alive"), read("diag.status"), read("diag.ps"), read("diag.wait"))
+	t.Fatalf("#410 direct diagnostic\n--- setup ---\n%s\n--- run ---\n%s\n--- alive ---\n%s\n--- status ---\n%s\n--- ps ---\n%s\n--- wait ---\n%s\n--- err ---\n%s",
+		read("diag.setup"), read("diag.run"), read("diag.alive"), read("diag.status"), read("diag.ps"), read("diag.wait"), read("diag.err"))
 }
 
 func TestHangupEndsAnInteractiveShell(t *testing.T) {
