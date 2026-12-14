@@ -488,6 +488,9 @@ func NewVTWithTimeouts(cols, rows int, idle, inactivity time.Duration) Grid {
 		}
 
 		g.status.Store(int32(st))
+		// OSC 9;4 is the last writer, so its working status keeps the
+		// inactivity timeout even if an OSC 7501 record set this flag.
+		g.programStatusAuthoritative.Store(false)
 		g.sawAuthoritativeStatus.Store(true)
 		return true
 	})

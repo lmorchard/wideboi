@@ -26,6 +26,7 @@ const maxOSC7501Sequence = 4096
 // discarded whole.
 const (
 	maxOSC7501Key          = 16
+	maxOSC7501App          = 32
 	maxOSC7501MsgEncoded   = 2732
 	maxOSC7501MsgDecoded   = 2048
 	maxOSC7501TitleEnc     = 256
@@ -84,7 +85,10 @@ func (g *vtGrid) handleOSC7501(data []byte) bool {
 		return true
 	}
 
-	pairs := parseOSC7501Pairs(body)
+	pairs, ok := parseOSC7501Pairs(body)
+	if !ok {
+		return true
+	}
 	state, ok := parseOSC7501State(pairs["state"])
 	if !ok {
 		return true
@@ -121,7 +125,12 @@ func (g *vtGrid) replyOSC7501Support() {
 // parseOSC7501Pairs reads the report body: key=value pairs separated by
 // ':'. A malformed pair is skipped and the rest still apply. A repeated
 // key takes its last value.
-func parseOSC7501Pairs(body string) map[string]string {
+//
+// The false return means the whole report is invalid, not just one pair.
+// That covers the per-report limits on key and app length, and an id that
+// is present but malformed: skipping it would silently address the root
+// record, which the spec forbids.
+func parseOSC7501Pairs(body string) (map[string]string, bool) {
 	pairs := make(map[string]string, 6)
 	for _, raw := range strings.Split(body, ":") {
 		eq := strings.IndexByte(raw, '=')
@@ -130,12 +139,28 @@ func parseOSC7501Pairs(body string) map[string]string {
 		}
 		key := strings.TrimSpace(raw[:eq])
 		value := strings.TrimSpace(raw[eq+1:])
+		if len(key) > maxOSC7501Key {
+			return nil, false
+		}
+		if key == "app" && len(value) > maxOSC7501App {
+			return nil, false
+		}
 		if !validOSC7501Key(key) || !validOSC7501Value(value) {
+			if key == "id" {
+				// A malformed id must discard the report, not fall
+				// back to the root record.
+				return nil, false
+			}
 			continue
+		}
+		if key == "id" && value == "" {
+			// The key is present but empty; that is not the grammar's
+			// absent-id case, which is a report with no id key at all.
+			return nil, false
 		}
 		pairs[key] = value
 	}
-	return pairs
+	return pairs, true
 }
 
 func validOSC7501Key(key string) bool {
@@ -283,7 +308,9 @@ func (g *vtGrid) applyOSC7501(id string, state osc7501State) {
 		st = protocol.StatusIdle
 	}
 	g.status.Store(int32(st))
-	g.programStatusAuthoritative.Store(true)
+	// A clear with no records leaves nothing that may skip the
+	// inactivity timeout. Keep the flag in step with the records.
+	g.programStatusAuthoritative.Store(ok)
 	// Without this latch, Status's activity heuristic would override
 	// the report with Working while output is recent, because a report
 	// itself is output.

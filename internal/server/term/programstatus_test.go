@@ -138,6 +138,12 @@ func TestOSC7501RejectsInvalidReportsWhole(t *testing.T) {
 		{"encoded message over limit", "state=done:msg=" + strings.Repeat("A", maxOSC7501MsgEncoded+1)},
 		{"title over limit", "state=done:title=" + longTitle},
 		{"id with empty segment", "state=done:id=build//test"},
+		{"id with invalid byte", "state=done:id=worker@1"},
+		{"empty id", "state=done:id="},
+		{"clear with invalid id must not clear root", "state=clear:id=worker@1"},
+		{"clear with empty id must not clear root", "state=clear:id="},
+		{"app over limit", "state=done:app=" + strings.Repeat("a", maxOSC7501App+1)},
+		{"key over limit", "state=done:" + strings.Repeat("k", maxOSC7501Key+1) + "=1"},
 		{"id deeper than limit", "state=done:id=" + deepID},
 		{"id segment over limit", "state=done:id=" + strings.Repeat("a", maxOSC7501IDSegment+1)},
 		{"id total over limit", "state=done:id=" + strings.Join([]string{
@@ -337,6 +343,24 @@ func TestOSC7501NewCommandClearsRecords(t *testing.T) {
 	}
 }
 
+func TestOSC7501ClearReleasesAuthoritativeTimeout(t *testing.T) {
+	g := NewVTWithTimeouts(20, 5, 40*time.Millisecond, 40*time.Millisecond)
+	defer g.Close()
+	grid := g.(*vtGrid)
+
+	writeOSC7501(t, g, "state=working")
+	if !grid.programStatusAuthoritative.Load() {
+		t.Fatal("working report did not become authoritative")
+	}
+	writeOSC7501(t, g, "state=clear")
+	if got := g.Status(); got != protocol.StatusIdle {
+		t.Fatalf("Status() after clear = %v, want %v", got, protocol.StatusIdle)
+	}
+	if grid.programStatusAuthoritative.Load() {
+		t.Fatal("a clear that removed every record stayed authoritative")
+	}
+}
+
 func TestOSC7501WorkingDoesNotTimeOut(t *testing.T) {
 	const inactivity = 40 * time.Millisecond
 	g := NewVTWithTimeouts(20, 5, inactivity, inactivity)
@@ -350,6 +374,18 @@ func TestOSC7501WorkingDoesNotTimeOut(t *testing.T) {
 
 	// OSC 133 working still uses the inactivity fallback.
 	if _, err := g.Write([]byte("\x1b]133;C\x07")); err != nil {
+		t.Fatal(err)
+	}
+	waitOSC7501Status(t, g, protocol.StatusInterrupted, 2*time.Second)
+}
+
+func TestOSC7501DoesNotDisableOSC9Timeout(t *testing.T) {
+	const inactivity = 40 * time.Millisecond
+	g := NewVTWithTimeouts(20, 5, inactivity, inactivity)
+	defer g.Close()
+
+	writeOSC7501(t, g, "state=working")
+	if _, err := g.Write([]byte("\x1b]9;4;3;\x07")); err != nil {
 		t.Fatal(err)
 	}
 	waitOSC7501Status(t, g, protocol.StatusInterrupted, 2*time.Second)
