@@ -326,14 +326,15 @@ func (g *vtGrid) osc7501AggregateLocked() (protocol.PaneStatus, bool) {
 	return osc7501PaneStatus(best), true
 }
 
-// dropTransientOSC7501 removes working and blocked records. The shell
-// prompt (OSC 133 A) and a finished command (OSC 133 D) end those states;
+// dropTransientOSC7501 removes idle, working, and blocked records. The
+// shell prompt (OSC 133 A) and a finished command (OSC 133 D) end those
+// states, and the prompt's own needs_input is the right pane status then.
 // done and error survive both, per the protocol.
 func (g *vtGrid) dropTransientOSC7501() {
 	g.programStatusMu.Lock()
 	defer g.programStatusMu.Unlock()
 	for id, record := range g.programStatusRecords {
-		if record.state == osc7501Working || record.state == osc7501Blocked {
+		if record.state == osc7501Idle || record.state == osc7501Working || record.state == osc7501Blocked {
 			delete(g.programStatusRecords, id)
 		}
 	}

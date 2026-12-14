@@ -295,6 +295,7 @@ func TestOSC7501PromptDropsTransientRecords(t *testing.T) {
 		body string
 		want protocol.PaneStatus
 	}{
+		{"idle ends at the prompt", "state=idle", protocol.StatusNeedsInput},
 		{"working ends at the prompt", "state=working", protocol.StatusNeedsInput},
 		{"blocked ends at the prompt", "state=blocked:kind=question", protocol.StatusNeedsInput},
 		{"done survives the prompt", "state=done", protocol.StatusDone},
