@@ -1,6 +1,6 @@
 module github.com/lmorchard/wideboi
 
-go 1.27.1
+go 1.27.5
 
 require (
 	github.com/charmbracelet/ultraviolet v0.0.0-20261204153200-39a299002c94
