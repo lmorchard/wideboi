@@ -286,8 +286,9 @@ Claude Code passes the payload on stdin, so declare the tool that blocks:
 ### `status`: inspect the session
 
 ```bash
-wideboi status          # table
-wideboi status --json   # machine-readable
+wideboi status             # table
+wideboi status --json      # machine-readable
+wideboi status --classify  # add a triage class per pane
 ```
 
 ```json
@@ -306,6 +307,23 @@ wideboi status --json   # machine-readable
   metadata carries `"exited": true`.
 - `exit_code` is only meaningful when `exited` is true.
 - Map keys are pane IDs as strings.
+
+With `--classify`, each pane also gets one of `idle`, `busy`, `waiting`,
+`done`, or `error`, and `--json` adds `pane_classes` keyed by pane ID. The class
+is computed from facts the server already reports; it does not read the screen:
+
+| Class | Comes from |
+|---|---|
+| `done` | a pane that exited 0, or status `done` |
+| `error` | a pane that exited non-zero, or status `failed` |
+| `waiting` | status `needs_input`, or an OSC 7501 `needs_input` record on an otherwise idle pane |
+| `busy` | status `working` |
+| `idle` | anything else, including `interrupted` |
+
+The status is the daemon's best answer: an explicit override while fresh, the
+screen heuristic after the two-minute trust window. `--classify` does not
+second-guess it, so a stale `needs_input` that the screen contradicts is
+reported as whatever the screen says.
 
 ## Patterns
 

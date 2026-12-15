@@ -55,13 +55,14 @@ type cliOptions struct {
 	subcommandArgs []string
 	// globalArgs are the flags before split/send/capture/close/wait: what
 	// split passes to a server it auto-spawns.
-	globalArgs []string
-	flags      config.ConfigFlags
-	showVer    bool
-	showHelp   bool
-	jsonOut    bool
-	trafficOut bool
-	tailLines  int
+	globalArgs  []string
+	flags       config.ConfigFlags
+	showVer     bool
+	showHelp    bool
+	jsonOut     bool
+	trafficOut  bool
+	classifyOut bool
+	tailLines   int
 	// ownerFD is the inherited connection a spawning plain wideboi owns
 	// this server through, or -1. Internal: see spawnServer.
 	ownerFD int
@@ -103,6 +104,7 @@ func newFlagSet(opts *cliOptions) *flag.FlagSet {
 	fs.BoolVar(&opts.jsonOut, "json", false, "output JSON instead of a table (status only)")
 	fs.BoolVar(&opts.trafficOut, "traffic", false, "show per-client pane traffic (status only)")
 	fs.IntVar(&opts.tailLines, "tail", 0, "show each pane's last N lines (status only)")
+	fs.BoolVar(&opts.classifyOut, "classify", false, "classify each pane as idle, busy, waiting, done, or error (status only)")
 	return fs
 }
 
@@ -169,9 +171,10 @@ func printHelp(w io.Writer) {
   wideboi [flags] attach     Attach a client to a running server
   wideboi [flags] kill-session
                              End the session: close every pane and stop the server
-  wideboi [flags] status [--json] [--tail N]
+  wideboi [flags] status [--json] [--tail N] [--classify]
                              Show the layout snapshot and pane statuses; --tail also
-                             prints each pane's last N lines
+                             prints each pane's last N lines; --classify adds
+                             idle/busy/waiting/done/error per pane
   wideboi [flags] status --traffic [--json]
                              Show pane updates and bytes sent to each client
   wideboi [flags] split [--cwd <dir>] [--after <pane-id>] [--keep] [--label <name>] [command...]
@@ -378,7 +381,7 @@ func main() {
 		if opts.trafficOut {
 			fatal(runTrafficStatus(cfg, opts.jsonOut, os.Stdout))
 		} else {
-			fatal(runStatusWithTail(cfg, opts.jsonOut, opts.tailLines, os.Stdout))
+			fatal(runStatusWithTail(cfg, opts.jsonOut, opts.tailLines, opts.classifyOut, os.Stdout))
 		}
 	case "cleanup":
 		fatal(runCleanup(os.Stdout, config.SessionDir()))

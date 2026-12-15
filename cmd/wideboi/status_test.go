@@ -136,7 +136,7 @@ func TestRunStatusTail(t *testing.T) {
 	cfg := config.Config{Socket: sockPath}
 
 	var buf bytes.Buffer
-	if err := runStatusWithTail(cfg, false, 2, &buf); err != nil {
+	if err := runStatusWithTail(cfg, false, 2, false, &buf); err != nil {
 		t.Fatalf("runStatusWithTail: %v", err)
 	}
 	out := buf.String()
@@ -151,7 +151,7 @@ func TestRunStatusTail(t *testing.T) {
 	}
 
 	buf.Reset()
-	if err := runStatusWithTail(cfg, true, 2, &buf); err != nil {
+	if err := runStatusWithTail(cfg, true, 2, false, &buf); err != nil {
 		t.Fatalf("runStatusWithTail json: %v", err)
 	}
 	var parsed struct {
@@ -463,6 +463,108 @@ func assertTrafficJSONKeys(t *testing.T, data []byte) {
 		t.Fatalf("clients: %v %s", err, top["clients"])
 	}
 	checkKeys(t, "clients[0]", clients[0], client)
+}
+
+func TestClassifyPane(t *testing.T) {
+	tests := []struct {
+		name   string
+		status protocol.PaneStatus
+		act    protocol.PaneActivity
+		meta   protocol.MsgPaneMetadata
+		want   string
+	}{
+		{"idle pane", protocol.StatusIdle, protocol.PaneActivity{}, protocol.MsgPaneMetadata{}, "idle"},
+		{"working pane is busy", protocol.StatusWorking, protocol.PaneActivity{}, protocol.MsgPaneMetadata{}, "busy"},
+		{"needs input is waiting", protocol.StatusNeedsInput, protocol.PaneActivity{}, protocol.MsgPaneMetadata{}, "waiting"},
+		{"done status", protocol.StatusDone, protocol.PaneActivity{}, protocol.MsgPaneMetadata{}, "done"},
+		{"failed status is error", protocol.StatusFailed, protocol.PaneActivity{}, protocol.MsgPaneMetadata{}, "error"},
+		{"interrupted is idle", protocol.StatusInterrupted, protocol.PaneActivity{}, protocol.MsgPaneMetadata{}, "idle"},
+		{"activity refines idle to waiting", protocol.StatusIdle, protocol.PaneActivity{State: protocol.StatusNeedsInput}, protocol.MsgPaneMetadata{}, "waiting"},
+		{"activity does not override busy", protocol.StatusWorking, protocol.PaneActivity{State: protocol.StatusNeedsInput}, protocol.MsgPaneMetadata{}, "busy"},
+		{"exit zero is done", protocol.StatusWorking, protocol.PaneActivity{}, protocol.MsgPaneMetadata{Exited: true, ExitCode: 0}, "done"},
+		{"nonzero exit is error", protocol.StatusWorking, protocol.PaneActivity{}, protocol.MsgPaneMetadata{Exited: true, ExitCode: 2}, "error"},
+		{"exit outranks a waiting activity", protocol.StatusNeedsInput, protocol.PaneActivity{State: protocol.StatusNeedsInput}, protocol.MsgPaneMetadata{Exited: true, ExitCode: 0}, "done"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := classifyPane(tc.status, tc.act, tc.meta); got != tc.want {
+				t.Errorf("classifyPane(%s, %+v, %+v) = %q, want %q", tc.status, tc.act, tc.meta, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestRunStatusClassify(t *testing.T) {
+	dir := t.TempDir()
+	snap := protocol.MsgLayoutSnapshot{
+		Columns: []protocol.ColumnData{
+			{PaneID: 1, Width: 80, Height: 24},
+			{PaneID: 2, Width: 80, Height: 24},
+			{PaneID: 3, Width: 80, Height: 24},
+		},
+		PaneStatuses: map[int]protocol.PaneStatus{
+			1: protocol.StatusWorking,
+			2: protocol.StatusIdle,
+			3: protocol.StatusNeedsInput,
+		},
+		PaneTitles: map[int]string{1: "make", 2: "bash", 3: "agent"},
+		PaneActivities: map[int]protocol.PaneActivity{
+			// A 7501 record the status heuristic still calls idle must
+			// surface as waiting; the classifier reads the same snapshot.
+			2: {State: protocol.StatusNeedsInput, Title: "asking"},
+		},
+	}
+	metas := []protocol.MsgPaneMetadata{
+		{PaneID: 1, CWD: "/tmp/one"},
+		{PaneID: 2, CWD: "/tmp/two"},
+		{PaneID: 3, CWD: "/tmp/three", Exited: true, ExitCode: 0},
+	}
+	cfg := config.Config{Socket: mockServer(t, dir, snap, metas...)}
+
+	var buf bytes.Buffer
+	if err := runStatusWithTail(cfg, false, 0, true, &buf); err != nil {
+		t.Fatalf("runStatusWithTail: %v", err)
+	}
+	out := buf.String()
+	if !strings.Contains(out, "CLASS") {
+		t.Errorf("table output missing CLASS column:\n%s", out)
+	}
+	for _, want := range []string{"busy", "waiting", "done"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("table output missing class %q:\n%s", want, out)
+		}
+	}
+
+	buf.Reset()
+	if err := runStatusWithTail(cfg, true, 0, true, &buf); err != nil {
+		t.Fatalf("runStatusWithTail json: %v", err)
+	}
+	var parsed struct {
+		PaneClasses map[string]string `json:"pane_classes"`
+	}
+	if err := json.Unmarshal(buf.Bytes(), &parsed); err != nil {
+		t.Fatalf("decode json: %v\n%s", err, buf.String())
+	}
+	want := map[string]string{"1": "busy", "2": "waiting", "3": "done"}
+	for id, class := range want {
+		if got := parsed.PaneClasses[id]; got != class {
+			t.Errorf("pane_classes[%s] = %q, want %q", id, got, class)
+		}
+	}
+
+	// Without --classify the key is absent, so existing consumers see
+	// the same JSON they did before.
+	buf.Reset()
+	if err := runStatusWithTail(cfg, true, 0, false, &buf); err != nil {
+		t.Fatalf("runStatusWithTail json without classify: %v", err)
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(buf.Bytes(), &raw); err != nil {
+		t.Fatalf("decode json: %v\n%s", err, buf.String())
+	}
+	if _, ok := raw["pane_classes"]; ok {
+		t.Errorf("pane_classes present without --classify:\n%s", buf.String())
+	}
 }
 
 func object(t *testing.T, raw json.RawMessage) map[string]json.RawMessage {
