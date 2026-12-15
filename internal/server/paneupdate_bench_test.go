@@ -2,9 +2,12 @@ package server
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 
+	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/lmorchard/wideboi/internal/protocol"
+	"github.com/lmorchard/wideboi/internal/server/term"
 )
 
 // Isolates the full-grid copy cost that formerly ran under Server.mu.
@@ -64,6 +67,41 @@ func BenchmarkPaneWirePayload(b *testing.B) {
 					}
 				}
 			})
+		}
+	}
+}
+
+// BenchmarkPaneUpdateStream measures one frame of the sustained-output
+// path a live agent produces: write a line into a 160x48 emulator, render
+// the full update, choose a patch when one covers less than half the
+// rows, and encode the result for the wire.
+func BenchmarkPaneUpdateStream(b *testing.B) {
+	const cols, rows = 160, 48
+	grid := term.NewVT(cols, rows)
+	for line := range rows {
+		_, _ = grid.Write([]byte(fmt.Sprintf("previous output line %d %s\r\n", line, strings.Repeat("x", cols-40))))
+	}
+	p := &Pane{id: 1, grid: grid, cols: cols, rows: rows, input: make(chan uv.Event, 1), closed: make(chan struct{})}
+	base, _ := p.UpdateMessage()
+	base.Generation = 1
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		_, _ = grid.Write([]byte(fmt.Sprintf("frame %d %s\r\n", i, strings.Repeat("y", cols-60))))
+		next, ok := p.UpdateMessage()
+		if !ok {
+			b.Fatal("no update")
+		}
+		// The render does not stamp the wire generation; the server's
+		// broadcaster does.
+		next.Generation = base.Generation + 1
+		var msg any = next
+		if patch, ok := protocol.BuildPanePatch(base, next); ok {
+			msg = patch
+		}
+		base = next
+		if _, err := protocol.MarshalServer(msg); err != nil {
+			b.Fatal(err)
 		}
 	}
 }

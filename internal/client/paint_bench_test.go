@@ -164,3 +164,37 @@ func benchMessage(b *testing.B, kind string, base, next protocol.MsgPaneUpdate) 
 	}
 	return patch
 }
+
+// BenchmarkClientMultiPaneStream measures one client frame for three
+// panes on a wide strip: three full loads, one apply, one draw.
+func BenchmarkClientMultiPaneStream(b *testing.B) {
+	const cols, rows, panes = 160, 48, 3
+	tp := transport.NewInProcChannel(1024)
+	cli := NewClient(tp, cols*panes+2, rows+2, "C-b")
+	cli.SetLayoutMode(protocol.LayoutScroll)
+	columns := make([]protocol.ColumnData, panes)
+	for i := range columns {
+		columns[i] = protocol.ColumnData{PaneID: i + 1, Width: cols, Height: rows}
+	}
+	cli.HandleServerMsg(protocol.MsgLayoutSnapshot{Columns: columns})
+	screen := newFakeHostScreen(cols*panes+2, rows+2)
+
+	frames := make([]protocol.MsgPaneUpdate, panes)
+	for i := range frames {
+		frames[i] = benchFrame("shift", cols, rows, i)
+		frames[i].PaneID = i + 1
+	}
+	cli.HandleServerMsg(frames[0])
+	cli.Draw(screen)
+
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		for j := range frames {
+			m := frames[j]
+			m.Generation = uint64(i + 2)
+			cli.HandleServerMsg(m)
+		}
+		cli.Draw(screen)
+	}
+}
