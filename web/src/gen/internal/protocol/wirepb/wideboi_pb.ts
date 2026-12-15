@@ -417,8 +417,9 @@ export type MsgLayoutSnapshot = Message<"wideboi.protocol.MsgLayoutSnapshot"> & 
   paneActivities: { [key: number]: PaneActivity };
 
   /**
-   * Screen digests, sent only to a status request rather than on every
-   * broadcast, so the frame ticker does not hash every pane every tick.
+   * Digests of each pane's visible screen, so a caller can make a send
+   * conditional on the screen it read. Snapshots are built only when
+   * something changed, so the cost is per change, not per frame tick.
    *
    * @generated from field: map<int32, string> pane_screen_hashes = 7;
    */
