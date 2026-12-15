@@ -6,11 +6,14 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"strconv"
 	"strings"
+	"syscall"
 
 	"github.com/lmorchard/wideboi/internal/config"
+	"github.com/lmorchard/wideboi/internal/transport"
 )
 
 // hookPayload is the subset of an agent hook payload that hook-status reads.
@@ -97,11 +100,13 @@ func runHookStatus(cfg config.Config, args []string, stdin io.Reader, stderr io.
 	fs.SetOutput(stderr)
 
 	var session, socket, event, def, pane string
+	var strict bool
 	var waitingTools []string
 	addTargetFlags(fs, &session, &socket)
 	fs.StringVar(&event, "event", "", "hook event name (default: hook_event_name from the payload)")
 	fs.StringVar(&def, "default", "working", "status to write when the tool does not block on the user")
 	fs.StringVar(&pane, "pane", "", "pane id (default: $WIDEBOI_PANE_ID)")
+	fs.BoolVar(&strict, "strict", false, "report an undeliverable status instead of exiting 0 silently")
 	fs.Func("waiting-tool", "tool name whose invocation blocks on the user (repeatable)", func(value string) error {
 		waitingTools = append(waitingTools, value)
 		return nil
@@ -147,20 +152,66 @@ func runHookStatus(cfg config.Config, args []string, stdin io.Reader, stderr io.
 	if pane != "" {
 		targetID, err = resolvePaneArg(cfg, pane)
 		if err != nil {
+			if softHookSkip(strict, err) {
+				return nil
+			}
 			return err
 		}
 	} else {
 		targetID = callerPaneID()
 	}
 	if targetID <= 0 {
-		return errors.New("hook-status: pane-id required (set --pane or $WIDEBOI_PANE_ID)")
+		// Outside a wideboi pane there is no caller to mark. A hook configured
+		// globally must not fail every prompt for that, so stay silent unless
+		// the caller asked to see the reason.
+		if strict {
+			return errors.New("hook-status: pane-id required (set --pane or $WIDEBOI_PANE_ID)")
+		}
+		return nil
 	}
 
 	status, clear, err := parsePaneStatusWord(statusWord)
 	if err != nil {
 		return fmt.Errorf("hook-status: %w", err)
 	}
-	return sendPaneStatus(cfg, targetID, status, clear)
+	if err := sendPaneStatus(cfg, targetID, status, clear); err != nil {
+		if softHookSkip(strict, err) {
+			return nil
+		}
+		return err
+	}
+	return nil
+}
+
+// softHookSkip reports whether hook-status should swallow err. A hook is a
+// notifier for an agent: it must not fail the agent it observes, and the
+// environment it cannot reach is not something the hook author can fix from
+// the command line. Long sessions outlive rebuilds, so a server of another
+// protocol on the socket is ordinary, and a globally configured hook also runs
+// where there is no wideboi pane at all.
+//
+// Only delivery failures are swallowed. A malformed payload or a bad flag is a
+// mistake in the hook command, and it stays loud so the configuration can be
+// fixed.
+func softHookSkip(strict bool, err error) bool {
+	return !strict && hookDeliveryFailed(err)
+}
+
+// hookDeliveryFailed reports whether err means the server could not accept the
+// status at all: nothing answered on the socket, the peer failed the handshake
+// (another protocol, a pre-versioning peer, or a timeout), or the connection
+// broke before a reply.
+func hookDeliveryFailed(err error) bool {
+	var mismatch *transport.MismatchError
+	if errors.As(err, &mismatch) {
+		return true
+	}
+	var netErr net.Error
+	if errors.As(err, &netErr) {
+		return true
+	}
+	return errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) ||
+		errors.Is(err, syscall.ENOENT) || errors.Is(err, syscall.ECONNREFUSED)
 }
 
 // callerPaneID returns $WIDEBOI_PANE_ID when it holds a positive integer, and

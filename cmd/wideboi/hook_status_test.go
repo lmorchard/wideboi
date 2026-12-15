@@ -236,6 +236,55 @@ func TestHookStatusWritesPaneStatus(t *testing.T) {
 	}
 }
 
+// A hook must never fail the agent it observes. When the status cannot be
+// delivered at all, hook-status writes nothing and exits 0; --strict reports
+// the reason for someone wiring the hooks up.
+func TestHookStatusFailsSoftWhenUndeliverable(t *testing.T) {
+	absent := config.Config{Socket: filepath.Join(t.TempDir(), "absent.sock")}
+	mismatch := config.Config{Socket: fakeServer(t, otherVersionHello(4242))}
+	payload := `{"hook_event_name":"Stop"}`
+	args := []string{"--event", "Stop", "--default", "done"}
+
+	// silent runs the command and requires no error and no stderr output.
+	silent := func(t *testing.T, cfg config.Config, args []string, wantPane string) {
+		t.Helper()
+		t.Setenv("WIDEBOI_PANE_ID", wantPane)
+		var stderr bytes.Buffer
+		if err := runHookStatus(cfg, args, strings.NewReader(payload), &stderr); err != nil {
+			t.Fatalf("want silent success, got %v", err)
+		}
+		if stderr.Len() != 0 {
+			t.Fatalf("stderr = %q, want empty", stderr.String())
+		}
+	}
+
+	// loud runs --strict and requires the named reason.
+	loud := func(t *testing.T, cfg config.Config, args []string, wantPane, wantErr string) {
+		t.Helper()
+		t.Setenv("WIDEBOI_PANE_ID", wantPane)
+		var stderr bytes.Buffer
+		err := runHookStatus(cfg, append(args, "--strict"), strings.NewReader(payload), &stderr)
+		if err == nil || !strings.Contains(err.Error(), wantErr) {
+			t.Fatalf("want error containing %q, got %v", wantErr, err)
+		}
+	}
+
+	t.Run("absent server", func(t *testing.T) {
+		silent(t, absent, args, "1")
+		loud(t, absent, args, "1", "no wideboi server running")
+	})
+
+	t.Run("server speaks another protocol", func(t *testing.T) {
+		silent(t, mismatch, args, "1")
+		loud(t, mismatch, args, "1", "speaks protocol")
+	})
+
+	t.Run("no caller pane", func(t *testing.T) {
+		silent(t, absent, args, "")
+		loud(t, absent, args, "", "pane-id required")
+	})
+}
+
 func TestHookStatusRejectsBadInputBeforeWriting(t *testing.T) {
 	cfg, paneID := startHookStatusServer(t)
 	// Point the caller-pane lookup at the real pane so a validation miss would
