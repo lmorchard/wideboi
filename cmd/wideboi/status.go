@@ -24,21 +24,24 @@ type statusOutput struct {
 	PaneTitles   map[int]string              `json:"pane_titles"`
 	// PaneScreenHashes lets a caller make a later send conditional on the
 	// screen it read: pass one as send --expect-screen-hash.
-	PaneScreenHashes map[int]string                        `json:"pane_screen_hashes,omitempty"`
-	PaneMetadata     map[int]protocol.MsgPaneMetadata      `json:"pane_metadata"`
-	SessionCWD       string                                `json:"session_cwd"`
-	WebServer        *protocol.MsgWebServerControlResponse `json:"web_server,omitempty"`
-	Tails            map[int][]string                      `json:"tails,omitempty"`
+	PaneScreenHashes map[int]string                   `json:"pane_screen_hashes,omitempty"`
+	PaneMetadata     map[int]protocol.MsgPaneMetadata `json:"pane_metadata"`
+	// PaneClasses is each pane's triage class, set only by --classify.
+	PaneClasses map[int]string                        `json:"pane_classes,omitempty"`
+	SessionCWD  string                                `json:"session_cwd"`
+	WebServer   *protocol.MsgWebServerControlResponse `json:"web_server,omitempty"`
+	Tails       map[int][]string                      `json:"tails,omitempty"`
 }
 
 // runStatus connects to the server and outputs the current layout snapshot.
 func runStatus(cfg config.Config, jsonOut bool, w io.Writer) error {
-	return runStatusWithTail(cfg, jsonOut, 0, w)
+	return runStatusWithTail(cfg, jsonOut, 0, false, w)
 }
 
 // runStatusWithTail is runStatus plus an optional trailing-lines dump per
-// pane. tailLines zero keeps the table-only output.
-func runStatusWithTail(cfg config.Config, jsonOut bool, tailLines int, w io.Writer) error {
+// pane. tailLines zero keeps the table-only output. classify adds a coarse
+// triage class per pane, computed from the snapshot's own fields.
+func runStatusWithTail(cfg config.Config, jsonOut bool, tailLines int, classify bool, w io.Writer) error {
 	conn, err := net.Dial("unix", cfg.Socket)
 	if err != nil {
 		return fmt.Errorf("no wideboi server running at %s: %w", cfg.Socket, err)
@@ -125,6 +128,11 @@ func runStatusWithTail(cfg config.Config, jsonOut bool, tailLines int, w io.Writ
 		}
 	}
 
+	var classes map[int]string
+	if classify {
+		classes = classifyPanes(snap, metas)
+	}
+
 	tails := make(map[int][]string)
 	if tailLines > 0 {
 		pending := make(map[int]bool, len(snap.Columns))
@@ -164,6 +172,7 @@ func runStatusWithTail(cfg config.Config, jsonOut bool, tailLines int, w io.Writ
 			PaneTitles:       snap.PaneTitles,
 			PaneScreenHashes: snap.PaneScreenHashes,
 			PaneMetadata:     metas,
+			PaneClasses:      classes,
 			SessionCWD:       snap.SessionCWD,
 			WebServer:        webStatus,
 			Tails:            tails,
@@ -180,7 +189,11 @@ func runStatusWithTail(cfg config.Config, jsonOut bool, tailLines int, w io.Writ
 			}
 			status := snap.PaneStatuses[col.PaneID]
 			title := snap.PaneTitles[col.PaneID]
-			fmt.Fprintf(w, "[%d] %s  %s\n", col.PaneID, status.String(), title)
+			heading := status.String()
+			if class, ok := classes[col.PaneID]; ok {
+				heading += " (" + class + ")"
+			}
+			fmt.Fprintf(w, "[%d] %s  %s\n", col.PaneID, heading, title)
 			cwd := "-"
 			if m, ok := metas[col.PaneID]; ok && m.CWD != "" {
 				cwd = m.CWD
@@ -194,17 +207,25 @@ func runStatusWithTail(cfg config.Config, jsonOut bool, tailLines int, w io.Writ
 	}
 
 	if width := statusLineWidth(w); width > 0 && width < narrowStatusWidth {
-		return writeNarrowStatus(w, snap, metas)
+		return writeNarrowStatus(w, snap, metas, classes)
 	}
 
 	tw := tabwriter.NewWriter(w, 0, 8, 2, ' ', 0)
-	fmt.Fprintln(tw, "PANE ID\tWIDTH\tHEIGHT\tSTATUS\tTITLE\tCWD")
+	header := "PANE ID\tWIDTH\tHEIGHT\tSTATUS\tTITLE\tCWD"
+	if classify {
+		header = "PANE ID\tWIDTH\tHEIGHT\tSTATUS\tCLASS\tTITLE\tCWD"
+	}
+	fmt.Fprintln(tw, header)
 	for _, col := range snap.Columns {
 		status := snap.PaneStatuses[col.PaneID]
 		title := snap.PaneTitles[col.PaneID]
 		cwd := "-"
 		if m, ok := metas[col.PaneID]; ok && m.CWD != "" {
 			cwd = m.CWD
+		}
+		if classify {
+			fmt.Fprintf(tw, "%d\t%d\t%d\t%s\t%s\t%s\t%s\n", col.PaneID, col.Width, col.Height, status.String(), classes[col.PaneID], title, cwd)
+			continue
 		}
 		fmt.Fprintf(tw, "%d\t%d\t%d\t%s\t%s\t%s\n", col.PaneID, col.Width, col.Height, status.String(), title, cwd)
 	}
@@ -220,11 +241,15 @@ const narrowStatusWidth = 60
 // writeNarrowStatus prints one block per pane: a divider, the heading, the
 // title, and the CWD when the pane has one. The table's columns do not fit in
 // a narrow terminal, so the values become lines instead.
-func writeNarrowStatus(w io.Writer, snap *protocol.MsgLayoutSnapshot, metas map[int]protocol.MsgPaneMetadata) error {
+func writeNarrowStatus(w io.Writer, snap *protocol.MsgLayoutSnapshot, metas map[int]protocol.MsgPaneMetadata, classes map[int]string) error {
 	divider := strings.Repeat("-", 26)
 	for _, col := range snap.Columns {
 		fmt.Fprintln(w, divider)
-		fmt.Fprintf(w, "[%d] %s\n", col.PaneID, snap.PaneStatuses[col.PaneID].String())
+		heading := snap.PaneStatuses[col.PaneID].String()
+		if class, ok := classes[col.PaneID]; ok {
+			heading += " (" + class + ")"
+		}
+		fmt.Fprintf(w, "[%d] %s\n", col.PaneID, heading)
 		fmt.Fprintln(w, snap.PaneTitles[col.PaneID])
 		if m, ok := metas[col.PaneID]; ok && m.CWD != "" {
 			fmt.Fprintf(w, "cwd: %s\n", m.CWD)
@@ -234,6 +259,45 @@ func writeNarrowStatus(w io.Writer, snap *protocol.MsgLayoutSnapshot, metas map[
 		fmt.Fprintln(w, divider)
 	}
 	return nil
+}
+
+// classifyPanes maps each pane's daemon-known facts to the coarse vocabulary a
+// triage caller uses. It reads the snapshot fields status already carries and
+// does not look at the screen.
+func classifyPanes(snap *protocol.MsgLayoutSnapshot, metas map[int]protocol.MsgPaneMetadata) map[int]string {
+	out := make(map[int]string, len(snap.Columns))
+	for _, col := range snap.Columns {
+		out[col.PaneID] = classifyPane(snap.PaneStatuses[col.PaneID], snap.PaneActivities[col.PaneID], metas[col.PaneID])
+	}
+	return out
+}
+
+// classifyPane applies one precedence: an exited pane is done or error by its
+// exit code; otherwise the pane status decides, and an OSC 7501 needs_input
+// record refines a pane the status heuristic still calls idle. The status is
+// already the daemon's best answer -- explicit while fresh, screen-derived
+// after that -- so classification does not second-guess it.
+func classifyPane(st protocol.PaneStatus, act protocol.PaneActivity, meta protocol.MsgPaneMetadata) string {
+	if meta.Exited {
+		if meta.ExitCode == 0 {
+			return "done"
+		}
+		return "error"
+	}
+	switch st {
+	case protocol.StatusNeedsInput:
+		return "waiting"
+	case protocol.StatusWorking:
+		return "busy"
+	case protocol.StatusDone:
+		return "done"
+	case protocol.StatusFailed:
+		return "error"
+	}
+	if act.State == protocol.StatusNeedsInput {
+		return "waiting"
+	}
+	return "idle"
 }
 
 func statusLineWidth(w io.Writer) int {
