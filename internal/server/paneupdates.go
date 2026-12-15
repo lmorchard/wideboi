@@ -39,7 +39,7 @@ func (s *Server) broadcastPaneUpdates(ctx context.Context, force bool) {
 	}
 
 	s.mu.Lock()
-	tps := append([]transport.Transport{}, s.transports...)
+	tps := s.broadcastTargetsLocked()
 	timing := s.timing
 
 	var targets []clientTarget

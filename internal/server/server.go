@@ -96,6 +96,15 @@ type Server struct {
 	outputWaiters map[int][]outputWaiter
 	statusWaiters map[int][]statusWaiter
 
+	// eventsMu guards the subscription hub described in events.go.
+	// Lock order is s.mu, then eventsMu, then never back.
+	eventsMu      sync.Mutex
+	eventSubs     map[transport.Transport]*eventSubscriber
+	eventPanes    map[int]string
+	eventStatuses map[int]protocol.PaneStatus
+	eventExited   map[int]bool
+	eventCreated  map[int]bool
+
 	// lastStatuses and lastTitles are the per-pane glyph and title
 	// sets as of the last layout broadcast, so the frame loop can
 	// tell when either has changed. lastColumns tracks the last broadcast
@@ -326,7 +335,7 @@ func (s *Server) broadcastMacros(ctx context.Context) {
 	s.mu.Lock()
 	macros := make([]protocol.Macro, len(s.macros))
 	copy(macros, s.macros)
-	tps := append([]transport.Transport{}, s.transports...)
+	tps := s.broadcastTargetsLocked()
 	s.mu.Unlock()
 
 	msg := protocol.MsgMacrosSnapshot{Macros: macros}
@@ -419,6 +428,11 @@ func NewServer(tp transport.Transport, shell, cwd string) *Server {
 		clients:           make(map[transport.Transport]*clientState),
 		startedTransports: make(map[transport.Transport]bool),
 		remoteTransports:  make(map[transport.Transport]bool),
+		eventSubs:         make(map[transport.Transport]*eventSubscriber),
+		eventPanes:        make(map[int]string),
+		eventStatuses:     make(map[int]protocol.PaneStatus),
+		eventExited:       make(map[int]bool),
+		eventCreated:      make(map[int]bool),
 		stopCh:            make(chan struct{}),
 		started:           time.Now(),
 		queryTheme:        defaultQueryTheme(),
@@ -744,7 +758,7 @@ func (s *Server) broadcastPaneBell(paneID int) {
 	if p != nil {
 		title = p.Title()
 	}
-	tps := append([]transport.Transport{}, s.transports...)
+	tps := s.broadcastTargetsLocked()
 	s.mu.Unlock()
 	if title == "" {
 		title = fmt.Sprintf("Pane %d", paneID)
@@ -1097,7 +1111,7 @@ func (s *Server) broadcastMetadataIfChanged(ctx context.Context) bool {
 		return false
 	}
 	s.updateDashboardLocked()
-	tps := append([]transport.Transport{}, s.transports...)
+	tps := s.broadcastTargetsLocked()
 	s.mu.Unlock()
 
 	for _, u := range updates {
@@ -1255,14 +1269,26 @@ func (s *Server) broadcastLayout(ctx context.Context) {
 	statuses, titles, cols := snapshot.PaneStatuses, snapshot.PaneTitles, snapshot.Columns
 	activities := snapshot.PaneActivities
 	columnsChanged := !sameColumnSetAndSizes(cols, s.lastColumns)
-	tps := append([]transport.Transport{}, s.transports...)
+	tps := s.broadcastTargetsLocked()
 	pending := make(map[transport.Transport][]int)
 	for tp, cs := range s.clients {
 		if len(cs.pendingPaneCreated) > 0 {
 			pending[tp] = append([]int(nil), cs.pendingPaneCreated...)
 		}
 	}
+	// The dashboard is session chrome, not a terminal pane a coordinator
+	// drives, so it has no place in the event stream.
+	eventStatuses := make(map[int]protocol.PaneStatus, len(statuses))
+	eventTitles := make(map[int]string, len(titles))
+	for id, p := range s.panes {
+		if p.isDashboard {
+			continue
+		}
+		eventStatuses[id] = statuses[id]
+		eventTitles[id] = titles[id]
+	}
 	s.mu.Unlock()
+	s.publishLayoutEvents(eventStatuses, eventTitles)
 
 	// Delivered means *every* attached client accepted it, not any
 	// one of them.

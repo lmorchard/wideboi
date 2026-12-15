@@ -122,6 +122,12 @@ func MarshalClient(msg any) ([]byte, error) {
 		env.Msg = &wirepb.ClientMessage_UpgradeRequest{UpgradeRequest: &wirepb.MsgUpgradeRequest{BinPath: validUTF8(m.BinPath)}}
 	case MsgSaveMacros:
 		env.Msg = &wirepb.ClientMessage_SaveMacros{SaveMacros: &wirepb.MsgSaveMacros{Macros: encodeMacros(m.Macros)}}
+	case MsgSubscribe:
+		panes := make([]int32, len(m.Panes))
+		for i, id := range m.Panes {
+			panes[i] = int32(id)
+		}
+		env.Msg = &wirepb.ClientMessage_Subscribe{Subscribe: &wirepb.MsgSubscribe{Panes: panes}}
 	case MsgWebServerControlRequest:
 		env.Msg = &wirepb.ClientMessage_WebServerControlRequest{
 			WebServerControlRequest: &wirepb.MsgWebServerControlRequest{
@@ -236,6 +242,12 @@ func UnmarshalClient(data []byte) (any, error) {
 		return MsgUpgradeRequest{BinPath: m.UpgradeRequest.BinPath}, nil
 	case *wirepb.ClientMessage_SaveMacros:
 		return MsgSaveMacros{Macros: decodeMacros(m.SaveMacros.Macros)}, nil
+	case *wirepb.ClientMessage_Subscribe:
+		panes := make([]int, len(m.Subscribe.Panes))
+		for i, id := range m.Subscribe.Panes {
+			panes[i] = int(id)
+		}
+		return MsgSubscribe{Panes: panes}, nil
 	case *wirepb.ClientMessage_WebServerControlRequest:
 		return MsgWebServerControlRequest{
 			Action:      WebServerAction(m.WebServerControlRequest.Action),
@@ -463,6 +475,17 @@ func MarshalServer(msg any) ([]byte, error) {
 				Message: validUTF8(m.Message),
 			},
 		}
+	case MsgEvent:
+		env.Msg = &wirepb.ServerMessage_Event{
+			Event: &wirepb.MsgEvent{
+				Type:     validUTF8(string(m.Type)),
+				PaneId:   int32(m.PaneID),
+				Title:    validUTF8(m.Title),
+				Status:   wirepb.PaneStatus(m.Status),
+				ExitCode: int32(m.ExitCode),
+				Dropped:  int32(m.Dropped),
+			},
+		}
 	case MsgPaneClipboard:
 		env.Msg = &wirepb.ServerMessage_PaneClipboard{
 			PaneClipboard: &wirepb.MsgPaneClipboard{
@@ -688,6 +711,15 @@ func UnmarshalServer(data []byte) (any, error) {
 			PaneID: int(m.WaitStatusResponse.PaneId),
 			Status: PaneStatus(m.WaitStatusResponse.Status),
 			Error:  m.WaitStatusResponse.Error,
+		}, nil
+	case *wirepb.ServerMessage_Event:
+		return MsgEvent{
+			Type:     EventType(m.Event.Type),
+			PaneID:   int(m.Event.PaneId),
+			Title:    m.Event.Title,
+			Status:   PaneStatus(m.Event.Status),
+			ExitCode: int(m.Event.ExitCode),
+			Dropped:  int(m.Event.Dropped),
 		}, nil
 	case *wirepb.ServerMessage_PaneClipboard:
 		return MsgPaneClipboard{

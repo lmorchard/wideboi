@@ -54,6 +54,9 @@ func (s *Server) watchKeptPane(id int, p *Pane, drained <-chan struct{}) {
 	sendReadyStatusWaiters(readySt)
 	s.notifyWaiters(id, code, "")
 	s.broadcastLayout(context.Background())
+	// After the layout broadcast, so a status derived from the exit
+	// reaches subscribers before the exit itself.
+	s.publishExited(id, code)
 }
 
 // notifyWaiters answers everyone waiting on pane id, once, and returns
@@ -178,8 +181,17 @@ func (s *Server) onPaneExit(id int) {
 	s.resizePanesLocked()
 	s.mu.Unlock()
 
+	if !p.isDashboard {
+		s.publishPaneCreatedIfUnknown(id, p.Title())
+	}
 	s.broadcastLayout(context.Background())
 	_ = p.Close()
+	if !p.isDashboard {
+		if code, reaped := p.reapedExitCode(); reaped {
+			s.publishExited(id, code)
+		}
+		s.publishPaneClosed(id)
+	}
 	// After Close, which waits (up to the grace) for the reap.
 	pid, status := p.ExitSummary()
 	slog.Info("pane ended", "paneID", id, "panePID", pid, "status", status, "how", "exited")
@@ -204,7 +216,16 @@ func (s *Server) removePaneLocked(id int) (last bool, closed <-chan struct{}) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
+		if !p.isDashboard {
+			s.publishPaneCreatedIfUnknown(id, p.Title())
+		}
 		_ = p.Close()
+		if !p.isDashboard {
+			if code, reaped := p.reapedExitCode(); reaped {
+				s.publishExited(id, code)
+			}
+			s.publishPaneClosed(id)
+		}
 		pid, status := p.ExitSummary()
 		slog.Info("pane ended", "paneID", id, "panePID", pid, "status", status, "how", "closed")
 		answered := s.finishWaiters(id, p)

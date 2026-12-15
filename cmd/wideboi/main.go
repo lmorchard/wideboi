@@ -128,7 +128,7 @@ func parseCLI(args []string) (cliOptions, error) {
 			continue
 		}
 		arg := args[i]
-		if opts.subcommand == "" && (arg == "split" || arg == "send" || arg == "capture" || arg == "dump-pane" || arg == "pipe-pane" || arg == "close" || arg == "wait" || arg == "upgrade-server" || arg == "web" || arg == "prompt" || arg == "palette" || arg == "trust" || arg == "untrust" || arg == "rename-pane" || arg == "show-clipboard" || arg == "set-pane-status" || arg == "wait-output" || arg == "wait-status") {
+		if opts.subcommand == "" && (arg == "split" || arg == "send" || arg == "capture" || arg == "dump-pane" || arg == "pipe-pane" || arg == "close" || arg == "wait" || arg == "upgrade-server" || arg == "web" || arg == "prompt" || arg == "palette" || arg == "trust" || arg == "untrust" || arg == "rename-pane" || arg == "show-clipboard" || arg == "set-pane-status" || arg == "wait-output" || arg == "wait-status" || arg == "events") {
 			opts.subcommand = arg
 			opts.subcommandArgs = args[i+1:]
 			opts.globalArgs = append([]string(nil), flagArgs...)
@@ -203,6 +203,11 @@ func printHelp(w io.Writer) {
   wideboi [flags] wait-status [--timeout <dur>] [--until <statuses>] <pane-id> [status]
                              Block until pane transitions to target status (working,
                              input, done, failed, idle); emits status (124 on timeout)
+  wideboi [flags] events [--json] [pane-id...]
+                             Stream pane-created, pane-closed, status, title and
+                             exited events as they happen; --json prints one JSON
+                             object per line. Runs until the session ends or it is
+                             interrupted.
   wideboi [flags] upgrade-server <binary-path>
                              Upgrade the running server in-place using a new binary
                              without closing panes or dropping processes
@@ -402,6 +407,8 @@ func main() {
 		code, err := runWaitStatus(cfg, opts.subcommandArgs, os.Stdout, os.Stderr)
 		fatal(err)
 		os.Exit(code)
+	case "events":
+		fatal(runEvents(cfg, opts.jsonOut, opts.subcommandArgs, os.Stdout, os.Stderr))
 	case "web":
 		fatal(runWeb(cfg, opts.subcommandArgs, os.Stdout, os.Stderr))
 	case "trust":

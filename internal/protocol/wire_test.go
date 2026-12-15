@@ -64,6 +64,8 @@ var wireTypes = []any{
 	MsgPaneClipboard{},
 	MsgShowClipboardRequest{},
 	MsgShowClipboardResponse{},
+	MsgSubscribe{},
+	MsgEvent{},
 }
 
 // TestWireTypesCarryNoInterfaces is the structural guard for the defect

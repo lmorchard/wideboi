@@ -10,9 +10,12 @@ import (
 
 // clientState aggregates all state tracked per connected transport.
 type clientState struct {
-	attached                bool
-	started                 bool
-	remote                  bool
+	attached bool
+	started  bool
+	remote   bool
+	// subscribed means this connection receives the event stream instead
+	// of ordinary client broadcasts; see events.go.
+	subscribed              bool
 	size                    protocol.MsgResize
 	peerPID                 uint32
 	pendingPaneCreated      []int
@@ -117,6 +120,7 @@ func (s *Server) SetRemoteTransport(tp transport.Transport, remote bool) {
 
 // removeTransportLocked removes tp from the broadcast set and deletes its per-client state.
 func (s *Server) removeTransportLocked(tp transport.Transport) {
+	s.removeEventSubscriberLocked(tp)
 	out := make([]transport.Transport, 0, len(s.transports))
 	for _, t := range s.transports {
 		if t != tp {

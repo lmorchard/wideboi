@@ -361,6 +361,45 @@ func (m LayoutMode) String() string {
 // MsgStatusRequest is sent by a client to request a MsgLayoutSnapshot without altering layout or panes.
 type MsgStatusRequest struct{}
 
+// MsgSubscribe switches the calling connection from request/response mode
+// to an event stream. Panes, when non-empty, limits the stream to those
+// pane IDs. An empty or nil filter subscribes to every pane.
+type MsgSubscribe struct {
+	Panes []int `json:"panes,omitempty"`
+}
+
+// EventType names one event in a subscription stream.
+type EventType string
+
+const (
+	// EventPaneCreated is a pane that has appeared since the last event,
+	// carrying its current title.
+	EventPaneCreated EventType = "pane-created"
+	// EventPaneClosed is a pane that has left the session.
+	EventPaneClosed EventType = "pane-closed"
+	// EventStatus is a status transition on an existing pane.
+	EventStatus EventType = "status"
+	// EventTitle is a title change on an existing pane.
+	EventTitle EventType = "title"
+	// EventExited reports a process exit and its exit code.
+	EventExited EventType = "exited"
+	// EventGap reports events dropped behind a slow subscriber. It is not
+	// scoped to a pane.
+	EventGap EventType = "gap"
+)
+
+// MsgEvent is one entry in a subscription stream. Which fields apply
+// depends on Type: pane-created has Title, status has Status, title has
+// Title, exited has ExitCode, gap has Dropped.
+type MsgEvent struct {
+	Type     EventType
+	PaneID   int
+	Title    string
+	Status   PaneStatus
+	ExitCode int
+	Dropped  int
+}
+
 // MsgLayoutSnapshot broadcasts shared columns and statuses. Focus, placements,
 // and layout mode belong to each client.
 type MsgLayoutSnapshot struct {
