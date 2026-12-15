@@ -376,6 +376,21 @@ type MsgLayoutSnapshot struct {
 	// not counting connections that only query it, so `wideboi ls` can
 	// tell a detached session from one in use.
 	AttachedClients int
+	// PaneActivities is the most urgent OSC 7501 record on each pane.
+	PaneActivities map[int]PaneActivity
+}
+
+// PaneActivity is the most urgent OSC 7501 program-status record on a
+// pane. Title and Msg are decoded UTF-8, never the base64 wire form.
+type PaneActivity struct {
+	State       PaneStatus
+	Kind        string
+	App         string
+	Title       string
+	Msg         string
+	Progress    int
+	HasProgress bool
+	Children    int
 }
 
 // MsgPaneCreated tells only the requesting client which pane its new-column

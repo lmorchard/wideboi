@@ -100,11 +100,12 @@ type Server struct {
 	// sets as of the last layout broadcast, so the frame loop can
 	// tell when either has changed. lastColumns tracks the last broadcast
 	// column set and dimensions to determine whether mirrors were affected.
-	lastStatuses map[int]protocol.PaneStatus
-	lastTitles   map[int]string
-	lastColumns  []protocol.ColumnData
-	lastCWD      map[int]string
-	lastUserVars map[int]map[string]string
+	lastStatuses   map[int]protocol.PaneStatus
+	lastTitles     map[int]string
+	lastActivities map[int]protocol.PaneActivity
+	lastColumns    []protocol.ColumnData
+	lastCWD        map[int]string
+	lastUserVars   map[int]map[string]string
 
 	// clients tracks per-connected-transport state (sizes, pending notices, gens, baselines, scroll).
 	clients map[transport.Transport]*clientState
@@ -970,6 +971,32 @@ func (s *Server) statusGlyphsLocked() map[int]protocol.PaneStatus {
 
 // paneTitlesLocked collects each pane's terminal title.
 // s.mu must be held.
+// paneActivitiesLocked collects each pane's most urgent OSC 7501 record.
+// s.mu must be held.
+func (s *Server) paneActivitiesLocked() map[int]protocol.PaneActivity {
+	out := make(map[int]protocol.PaneActivity, len(s.panes))
+	for id, p := range s.panes {
+		a := p.ProgramStatus()
+		if a.State == protocol.StatusIdle && a.Msg == "" && a.Title == "" && a.Kind == "" && !a.HasProgress && a.Children == 0 {
+			continue
+		}
+		out[id] = a
+	}
+	return out
+}
+
+func sameActivityMap(a, b map[int]protocol.PaneActivity) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for k, v := range a {
+		if b[k] != v {
+			return false
+		}
+	}
+	return true
+}
+
 func (s *Server) paneTitlesLocked() map[int]string {
 	out := make(map[int]string, len(s.panes))
 	for id, p := range s.panes {
@@ -1151,6 +1178,7 @@ func (s *Server) broadcastLayoutIfStatusChanged(ctx context.Context) bool {
 		}
 	}
 	currentStatuses := s.statusGlyphsLocked()
+	currentActivities := s.paneActivitiesLocked()
 	focusedID := s.strip.FocusedPaneID()
 	var readySt []pendingStatusResponse
 	for id, newSt := range currentStatuses {
@@ -1172,6 +1200,7 @@ func (s *Server) broadcastLayoutIfStatusChanged(ctx context.Context) bool {
 
 	changed := !sameStatusMap(currentStatuses, s.lastStatuses) ||
 		!sameStringMap(s.paneTitlesLocked(), s.lastTitles) ||
+		!sameActivityMap(currentActivities, s.lastActivities) ||
 		hasPendingCreation
 	s.mu.Unlock()
 	sendReadyStatusWaiters(readySt)
@@ -1200,6 +1229,7 @@ func (s *Server) layoutSnapshotLocked() protocol.MsgLayoutSnapshot {
 		Columns:         layout.ToColumnData(s.strip.Columns()),
 		PaneStatuses:    s.statusGlyphsLocked(),
 		PaneTitles:      s.paneTitlesLocked(),
+		PaneActivities:  s.paneActivitiesLocked(),
 		SessionCWD:      s.cwd,
 		AttachedClients: s.attachedCountLocked(),
 	}
@@ -1223,6 +1253,7 @@ func (s *Server) broadcastLayout(ctx context.Context) {
 	s.mu.Lock()
 	snapshot := s.layoutSnapshotLocked()
 	statuses, titles, cols := snapshot.PaneStatuses, snapshot.PaneTitles, snapshot.Columns
+	activities := snapshot.PaneActivities
 	columnsChanged := !sameColumnSetAndSizes(cols, s.lastColumns)
 	tps := append([]transport.Transport{}, s.transports...)
 	pending := make(map[transport.Transport][]int)
@@ -1280,6 +1311,7 @@ func (s *Server) broadcastLayout(ctx context.Context) {
 		s.mu.Lock()
 		s.lastStatuses = statuses
 		s.lastTitles = titles
+		s.lastActivities = activities
 		s.lastColumns = cols
 		s.mu.Unlock()
 	}

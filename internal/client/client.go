@@ -54,6 +54,7 @@ type Client struct {
 	paneStatuses       map[int]protocol.PaneStatus
 	unseenDone         map[int]bool
 	paneTitles         map[int]string
+	paneActivities     map[int]protocol.PaneActivity
 	mirrors            map[int]*PaneMirror
 	paneUpdates        map[int]protocol.MsgPaneUpdate
 	cursorInfos        map[int]cursorPos

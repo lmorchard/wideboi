@@ -158,6 +158,7 @@ func (c *Client) applySnapshotLocked(m protocol.MsgLayoutSnapshot) {
 	c.placements = c.computePlacementsLocked()
 	c.paneStatuses = m.PaneStatuses
 	c.paneTitles = m.PaneTitles
+	c.paneActivities = m.PaneActivities
 	if c.sel != nil && !c.selectionStillPlacedLocked() {
 		c.sel = nil
 	}

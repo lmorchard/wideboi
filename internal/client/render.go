@@ -16,10 +16,11 @@ import (
 // Everything else Draw needs -- control mode, prefix label,
 // detachable -- is chrome that does not participate in a transition.
 type frameState struct {
-	placements   []protocol.PlacementData
-	focusPaneID  int
-	paneStatuses map[int]protocol.PaneStatus
-	paneTitles   map[int]string
+	placements     []protocol.PlacementData
+	focusPaneID    int
+	paneStatuses   map[int]protocol.PaneStatus
+	paneTitles     map[int]string
+	paneActivities map[int]protocol.PaneActivity
 	// positions is each pane's 1-based column position, which is what
 	// the digit keys index. A pane missing from it gets no number.
 	positions map[int]int
@@ -33,11 +34,12 @@ func (c *Client) frameStateLocked() frameState {
 		statuses[id] = c.displayStatusLocked(id)
 	}
 	return frameState{
-		placements:   c.placements,
-		focusPaneID:  c.focusPaneID,
-		paneStatuses: statuses,
-		paneTitles:   c.paneTitles,
-		positions:    c.positionsLocked(),
+		placements:     c.placements,
+		focusPaneID:    c.focusPaneID,
+		paneStatuses:   statuses,
+		paneTitles:     c.paneTitles,
+		paneActivities: c.paneActivities,
+		positions:      c.positionsLocked(),
 	}
 }
 
@@ -200,11 +202,30 @@ func (c *Client) drawPaneHeaderLocked(dst uv.Screen, x, y, width, id int, isFocu
 	// Status capsule.
 	curX = drawCapsule(dst, curX, y, maxX, id, isFocus, st.paneStatuses[id], c.theme, headerStyle.Bg)
 
-	// Title.
+	// Title. A 7501 title is a fallback label, not a replacement for
+	// the terminal's own OSC 0/2 title.
 	title := st.paneTitles[id]
+	if title == "" {
+		title = st.paneActivities[id].Title
+	}
 	if title != "" && curX < maxX {
 		writeCell(" ", headerStyle)
 		for _, r := range title {
+			writeCell(string(r), headerStyle)
+		}
+	}
+	if a, ok := st.paneActivities[id]; ok {
+		suffix := ""
+		if a.Msg != "" {
+			suffix = " · " + a.Msg
+		}
+		if a.HasProgress {
+			suffix += fmt.Sprintf(" %d%%", a.Progress)
+		}
+		if a.Children > 0 {
+			suffix += fmt.Sprintf(" +%d", a.Children)
+		}
+		for _, r := range suffix {
 			writeCell(string(r), headerStyle)
 		}
 	}

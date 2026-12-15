@@ -53,6 +53,25 @@ func TestOSC7501StatesDrivePaneStatus(t *testing.T) {
 	}
 }
 
+func TestOSC7501RetainsDetail(t *testing.T) {
+	g := NewVT(20, 5)
+	defer g.Close()
+	title := base64.StdEncoding.EncodeToString([]byte("Deploy"))
+	msg := base64.StdEncoding.EncodeToString([]byte("Waiting for approval"))
+	writeOSC7501(t, g, "state=blocked:id=deploy:kind=permission:app=terraform:title="+title+":msg="+msg+":progress=42")
+	writeOSC7501(t, g, "state=done:id=deploy/us")
+	a := g.(*vtGrid).ProgramStatus()
+	if a.State != protocol.StatusNeedsInput || a.Kind != "permission" || a.App != "terraform" {
+		t.Errorf("state/kind/app = %v/%q/%q", a.State, a.Kind, a.App)
+	}
+	if a.Title != "Deploy" || a.Msg != "Waiting for approval" || !a.HasProgress || a.Progress != 42 {
+		t.Errorf("detail = %+v", a)
+	}
+	if a.Children != 1 {
+		t.Errorf("children = %d, want 1", a.Children)
+	}
+}
+
 func TestOSC7501AcceptsSTTerminator(t *testing.T) {
 	g := NewVT(20, 5)
 	defer g.Close()
