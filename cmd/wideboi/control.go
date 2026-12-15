@@ -695,13 +695,7 @@ func runSetPaneStatus(cfg config.Config, args []string, stderr io.Writer) error 
 	applySessionFlags(&cfg, session, socket)
 
 	rest := fs.Args()
-	callerPaneStr := os.Getenv("WIDEBOI_PANE_ID")
-	callerID := 0
-	if callerPaneStr != "" {
-		if id, err := strconv.Atoi(callerPaneStr); err == nil && id > 0 {
-			callerID = id
-		}
-	}
+	callerID := callerPaneID()
 
 	if len(rest) == 0 {
 		return fmt.Errorf("usage: wideboi set-pane-status [flags] <working|input|done|failed|idle|clear> [pane-id]")
@@ -735,12 +729,21 @@ func runSetPaneStatus(cfg config.Config, args []string, stderr io.Writer) error 
 		return fmt.Errorf("usage: wideboi set-pane-status [flags] <status> <pane-id> (pane-id required outside wideboi pane)")
 	}
 
-	clear := false
-	var status protocol.PaneStatus
+	status, clear, err := parsePaneStatusWord(statusWord)
+	if err != nil {
+		return err
+	}
+	return sendPaneStatus(cfg, targetID, status, clear)
+}
 
-	switch strings.ToLower(statusWord) {
+// parsePaneStatusWord maps a status word from a command line or hook to the
+// wire status. "clear", "reset", and "none" set clear, and an empty word is a
+// usage error rather than a status.
+func parsePaneStatusWord(word string) (protocol.PaneStatus, bool, error) {
+	var status protocol.PaneStatus
+	switch strings.ToLower(word) {
 	case "clear", "reset", "none":
-		clear = true
+		return status, true, nil
 	case "working", "busy":
 		status = protocol.StatusWorking
 	case "input", "needs_input", "waiting":
@@ -752,11 +755,15 @@ func runSetPaneStatus(cfg config.Config, args []string, stderr io.Writer) error 
 	case "idle":
 		status = protocol.StatusIdle
 	case "":
-		return fmt.Errorf("usage: wideboi set-pane-status [flags] <status> [pane-id]")
+		return status, false, fmt.Errorf("usage: wideboi set-pane-status [flags] <status> [pane-id]")
 	default:
-		return fmt.Errorf("unknown status %q (must be working, input, done, failed, idle, or clear)", statusWord)
+		return status, false, fmt.Errorf("unknown status %q (must be working, input, done, failed, idle, or clear)", word)
 	}
+	return status, false, nil
+}
 
+// sendPaneStatus writes an explicit status override, or clears one, on a pane.
+func sendPaneStatus(cfg config.Config, targetID int, status protocol.PaneStatus, clear bool) error {
 	req := protocol.MsgSetPaneStatusRequest{
 		PaneID: targetID,
 		Status: status,
