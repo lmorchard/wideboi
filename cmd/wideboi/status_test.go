@@ -5,13 +5,16 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/creack/pty"
 	"github.com/lmorchard/wideboi/internal/config"
 	"github.com/lmorchard/wideboi/internal/protocol"
 	"github.com/lmorchard/wideboi/internal/transport"
@@ -244,6 +247,87 @@ func TestRunStatusJSON(t *testing.T) {
 	}
 	if len(legacy.Columns) != 1 || legacy.PaneStatuses[3] != protocol.StatusIdle {
 		t.Errorf("legacy unmarshal failed: %+v", legacy)
+	}
+}
+
+// runStatusUnderPTY runs the built binary's status subcommand with stdout on a
+// real terminal of the given size. The command reads its width from the tty
+// ioctl, so a fake writer cannot exercise the layout choice.
+func runStatusUnderPTY(t *testing.T, bin, sock string, cols, rows uint16) string {
+	t.Helper()
+	cmd := exec.Command(bin, "-c", os.DevNull, "-s", sock, "status")
+	ptmx, err := pty.StartWithSize(cmd, &pty.Winsize{Cols: cols, Rows: rows})
+	if err != nil {
+		t.Fatalf("start status under pty: %v", err)
+	}
+	defer ptmx.Close()
+
+	var out bytes.Buffer
+	// A pty read after the child exits may report EIO on some platforms; the
+	// child's exit status below is the real result.
+	_, _ = io.Copy(&out, ptmx)
+	if err := cmd.Wait(); err != nil {
+		t.Fatalf("status under pty: %v\n%s", err, out.String())
+	}
+	return out.String()
+}
+
+func statusWidthFixture(t *testing.T) string {
+	t.Helper()
+	snap := protocol.MsgLayoutSnapshot{
+		Columns: []protocol.ColumnData{
+			{PaneID: 1, Width: 80, Height: 24},
+			{PaneID: 2, Width: 40, Height: 24},
+		},
+		PaneStatuses: map[int]protocol.PaneStatus{
+			1: protocol.StatusDone,
+			2: protocol.StatusWorking,
+		},
+		PaneTitles: map[int]string{
+			1: "vim",
+			2: "npm start",
+		},
+	}
+	metas := []protocol.MsgPaneMetadata{
+		{PaneID: 1, CWD: "/home/user/vim"},
+		{PaneID: 2},
+	}
+	return mockServer(t, t.TempDir(), snap, metas...)
+}
+
+func TestRunStatusNarrowPTY(t *testing.T) {
+	bin := builtBinary(t)
+	out := runStatusUnderPTY(t, bin, statusWidthFixture(t), 40, 24)
+
+	if strings.Contains(out, "PANE ID") {
+		t.Errorf("40-column terminal printed the table header:\n%s", out)
+	}
+	divider := strings.Repeat("-", 26)
+	if got := strings.Count(out, divider); got != 3 {
+		t.Errorf("divider count = %d, want 3 (one above each of two panes and one after):\n%s", got, out)
+	}
+	for _, want := range []string{"[1] done", "vim", "cwd: /home/user/vim", "[2] working", "npm start"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("narrow output missing %q:\n%s", want, out)
+		}
+	}
+	// The unset CWD is omitted rather than rendered as a table cell.
+	if strings.Contains(out, "cwd: -") {
+		t.Errorf("narrow output printed a placeholder CWD:\n%s", out)
+	}
+}
+
+func TestRunStatusWidePTYKeepsTable(t *testing.T) {
+	bin := builtBinary(t)
+	out := runStatusUnderPTY(t, bin, statusWidthFixture(t), 120, 24)
+
+	for _, want := range []string{"PANE ID", "WIDTH", "HEIGHT", "STATUS", "TITLE", "CWD"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("120-column output missing table header %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, strings.Repeat("-", 26)) {
+		t.Errorf("120-column output used the narrow block divider:\n%s", out)
 	}
 }
 
