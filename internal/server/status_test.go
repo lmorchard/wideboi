@@ -11,6 +11,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/lmorchard/wideboi/internal/layout"
@@ -18,6 +19,104 @@ import (
 
 	"github.com/lmorchard/wideboi/internal/transport"
 )
+
+// TestPaneStatusStaleExplicitOverrideYieldsToScreen covers the one exception
+// in issue #418: an override older than explicitStatusMaxAge loses to a screen
+// that contradicts it, while a fresh override still wins outright.
+func TestPaneStatusStaleExplicitOverrideYieldsToScreen(t *testing.T) {
+	stale := explicitStatusMaxAge + time.Second
+	tests := []struct {
+		name     string
+		explicit protocol.PaneStatus
+		screen   protocol.PaneStatus
+		age      time.Duration
+		want     protocol.PaneStatus
+	}{
+		{
+			name:     "fresh override beats a contradicting screen",
+			explicit: protocol.StatusWorking,
+			screen:   protocol.StatusNeedsInput,
+			want:     protocol.StatusWorking,
+		},
+		{
+			name:     "fresh override the screen agrees with",
+			explicit: protocol.StatusNeedsInput,
+			screen:   protocol.StatusNeedsInput,
+			want:     protocol.StatusNeedsInput,
+		},
+		{
+			name:     "stale input with no prompt reports the screen",
+			explicit: protocol.StatusNeedsInput,
+			screen:   protocol.StatusIdle,
+			age:      stale,
+			want:     protocol.StatusIdle,
+		},
+		{
+			name:     "stale working with a blocking prompt reports needs_input",
+			explicit: protocol.StatusWorking,
+			screen:   protocol.StatusNeedsInput,
+			age:      stale,
+			want:     protocol.StatusNeedsInput,
+		},
+		{
+			name:     "stale override the screen still supports stands",
+			explicit: protocol.StatusNeedsInput,
+			screen:   protocol.StatusNeedsInput,
+			age:      stale,
+			want:     protocol.StatusNeedsInput,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			p := NewCustomPane(1, newStatusGrid(tt.screen), 80, 24)
+			p.SetExplicitStatus(tt.explicit)
+			if tt.age > 0 {
+				p.explicitStatusMu.Lock()
+				p.explicitStatusAt = time.Now().Add(-tt.age)
+				p.explicitStatusMu.Unlock()
+			}
+			if got := p.Status(); got != tt.want {
+				t.Fatalf("status = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+// TestPaneStatusExitOutranksStaleOverride pins the ordering the issue keeps:
+// a dead process is not asking anything, whatever the override says or how old
+// it is.
+func TestPaneStatusExitOutranksStaleOverride(t *testing.T) {
+	p := NewCustomPane(1, newStatusGrid(protocol.StatusNeedsInput), 80, 24)
+	p.SetExplicitStatus(protocol.StatusWorking)
+	p.explicitStatusMu.Lock()
+	p.explicitStatusAt = time.Now().Add(-time.Hour)
+	p.explicitStatusMu.Unlock()
+
+	p.markExited(0)
+	if got := p.Status(); got != protocol.StatusDone {
+		t.Fatalf("exit 0: status = %v, want done", got)
+	}
+	p.markExited(3)
+	if got := p.Status(); got != protocol.StatusFailed {
+		t.Fatalf("exit 3: status = %v, want failed", got)
+	}
+}
+
+// TestClearExplicitStatusClearsAge keeps the timestamp from outliving the
+// override it describes.
+func TestClearExplicitStatusClearsAge(t *testing.T) {
+	p := NewCustomPane(1, newStatusGrid(protocol.StatusIdle), 80, 24)
+	p.SetExplicitStatus(protocol.StatusWorking)
+	p.ClearExplicitStatus()
+
+	p.explicitStatusMu.RLock()
+	has, at := p.hasExplicitStatus, p.explicitStatusAt
+	p.explicitStatusMu.RUnlock()
+	if has || !at.IsZero() {
+		t.Fatalf("after clear: hasExplicitStatus = %v, explicitStatusAt = %v; want false, zero", has, at)
+	}
+}
 
 // statusGrid is a term.Grid that reports whatever status the test sets.
 // Every other method is a cheap stub; these tests do not exercise them.
