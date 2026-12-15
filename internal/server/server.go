@@ -1240,12 +1240,13 @@ func (s *Server) broadcastLayoutIfStatusChanged(ctx context.Context) bool {
 func (s *Server) layoutSnapshotLocked() protocol.MsgLayoutSnapshot {
 	s.updateDashboardLocked()
 	return protocol.MsgLayoutSnapshot{
-		Columns:         layout.ToColumnData(s.strip.Columns()),
-		PaneStatuses:    s.statusGlyphsLocked(),
-		PaneTitles:      s.paneTitlesLocked(),
-		PaneActivities:  s.paneActivitiesLocked(),
-		SessionCWD:      s.cwd,
-		AttachedClients: s.attachedCountLocked(),
+		Columns:          layout.ToColumnData(s.strip.Columns()),
+		PaneStatuses:     s.statusGlyphsLocked(),
+		PaneTitles:       s.paneTitlesLocked(),
+		PaneActivities:   s.paneActivitiesLocked(),
+		PaneScreenHashes: s.paneScreenHashesLocked(),
+		SessionCWD:       s.cwd,
+		AttachedClients:  s.attachedCountLocked(),
 	}
 }
 
@@ -1258,6 +1259,16 @@ func (s *Server) sendLayoutTo(ctx context.Context, tp transport.Transport) {
 	snapshot := s.layoutSnapshotLocked()
 	s.mu.Unlock()
 	tp.SendServer(ctx, snapshot)
+}
+
+// paneScreenHashesLocked digests each pane's visible screen for a status
+// answer. s.mu must be held.
+func (s *Server) paneScreenHashesLocked() map[int]string {
+	out := make(map[int]string, len(s.panes))
+	for id, p := range s.panes {
+		out[id] = p.ScreenHash()
+	}
+	return out
 }
 
 func (s *Server) broadcastLayout(ctx context.Context) {

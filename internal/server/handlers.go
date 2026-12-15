@@ -15,6 +15,43 @@ import (
 	"github.com/lmorchard/wideboi/internal/transport"
 )
 
+const (
+	// sendRefusalTailLines is how much of the pane a refused send returns
+	// so the caller can re-read without a second round trip.
+	sendRefusalTailLines = 8
+	// sendSettleTimeout is how long a verified send waits for the screen
+	// to react before it reports changed=false. The echo and the agent's
+	// repaint arrive after the PTY write returns, so an immediate
+	// comparison would report a false negative.
+	sendSettleTimeout = 500 * time.Millisecond
+	// sendSettlePoll is the interval between screen probes while settling.
+	sendSettlePoll = 10 * time.Millisecond
+)
+
+// sendConfirmation answers a send that carried an expected screen hash,
+// after watching the pane for the screen to react.
+type sendConfirmation struct {
+	pane   *Pane
+	before string
+}
+
+// await watches the pane until its screen moves or the settle window ends,
+// and returns the response for the waiting client. It runs outside the
+// server lock; the caller already wrote the keys.
+func (c *sendConfirmation) await() protocol.MsgSendInputResponse {
+	deadline := time.Now().Add(sendSettleTimeout)
+	for {
+		cur := c.pane.ScreenHash()
+		if cur != c.before {
+			return protocol.MsgSendInputResponse{PaneID: c.pane.ID(), ScreenHash: cur, Changed: true}
+		}
+		if !time.Now().Before(deadline) {
+			return protocol.MsgSendInputResponse{PaneID: c.pane.ID(), ScreenHash: cur}
+		}
+		time.Sleep(sendSettlePoll)
+	}
+}
+
 type msgEffects struct {
 	needBroadcast       bool
 	needPaneBroadcast   bool
@@ -34,6 +71,7 @@ type msgEffects struct {
 	historyPane          *Pane
 	splitResp            *protocol.MsgSplitResponse
 	sendResp             *protocol.MsgSendInputResponse
+	sendConfirm          *sendConfirmation
 	captureResp          *protocol.MsgCaptureResponse
 	closeResp            *protocol.MsgClosePaneResponse
 	renameResp           *protocol.MsgRenamePaneResponse
@@ -268,11 +306,27 @@ func (s *Server) handleSendInputRequestLocked(tp transport.Transport, m protocol
 	} else if _, exited := p.ExitStatus(); exited {
 		eff.sendResp = &protocol.MsgSendInputResponse{PaneID: m.PaneID, Error: fmt.Sprintf("pane %d has exited", m.PaneID)}
 	} else {
-		if _, err := p.Write(m.Data); err != nil {
-			eff.sendResp = &protocol.MsgSendInputResponse{PaneID: m.PaneID, Error: err.Error()}
-		} else {
-			eff.sendResp = &protocol.MsgSendInputResponse{PaneID: m.PaneID}
+		before := p.ScreenHash()
+		if m.ExpectScreenHash != "" && before != m.ExpectScreenHash {
+			eff.sendResp = &protocol.MsgSendInputResponse{
+				PaneID:     m.PaneID,
+				Error:      fmt.Sprintf("screen changed since expected hash %s (now %s)", m.ExpectScreenHash, before),
+				ScreenHash: before,
+				Tail:       p.ScreenTail(sendRefusalTailLines),
+			}
+			return eff
 		}
+		if _, err := p.Write(m.Data); err != nil {
+			eff.sendResp = &protocol.MsgSendInputResponse{PaneID: m.PaneID, Error: err.Error(), ScreenHash: before}
+			return eff
+		}
+		if m.ExpectScreenHash == "" {
+			eff.sendResp = &protocol.MsgSendInputResponse{PaneID: m.PaneID, ScreenHash: p.ScreenHash()}
+			return eff
+		}
+		// The echoed input and the agent's repaint arrive after Write
+		// returns, so a settled answer has to wait outside the lock.
+		eff.sendConfirm = &sendConfirmation{pane: p, before: before}
 	}
 	return eff
 }
@@ -301,6 +355,7 @@ func (s *Server) handleDumpPaneRequestLocked(tp transport.Transport, m protocol.
 		eff.dumpResp = &protocol.MsgDumpPaneResponse{
 			PaneID:     m.PaneID,
 			TotalLines: total,
+			ScreenHash: p.ScreenHash(),
 		}
 		return eff
 	}
@@ -311,6 +366,7 @@ func (s *Server) handleDumpPaneRequestLocked(tp transport.Transport, m protocol.
 		TotalLines: total,
 		Offset:     m.Offset,
 		Lines:      m.Limit,
+		ScreenHash: p.ScreenHash(),
 	}
 	return eff
 }
@@ -1126,6 +1182,9 @@ func (s *Server) applyEffects(ctx context.Context, tp transport.Transport, eff m
 		return false
 	}
 
+	if eff.sendConfirm != nil && tp != nil {
+		tp.SendServer(ctx, eff.sendConfirm.await())
+	}
 	if tp != nil {
 		if eff.focusTargetID > 0 {
 			tp.SendServer(ctx, protocol.MsgFocusPane{PaneID: eff.focusTargetID})

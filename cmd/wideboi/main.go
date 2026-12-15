@@ -391,7 +391,7 @@ func main() {
 	case "palette":
 		fatal(runPalette(cfg, opts.subcommandArgs, os.Stdin, os.Stdout, os.Stderr))
 	case "send":
-		fatal(runSend(cfg, opts.subcommandArgs, os.Stderr))
+		fatal(runSend(cfg, opts.subcommandArgs, os.Stdout, os.Stderr))
 	case "dump-pane", "capture":
 		fatal(runDumpPane(cfg, opts.subcommandArgs, os.Stdout, os.Stderr))
 	case "pipe-pane":

@@ -4,12 +4,14 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -77,14 +79,14 @@ func TestControlSubcommands(t *testing.T) {
 
 	// 2. Test send with trailing -e flag
 	var sendErr bytes.Buffer
-	err = runSend(cfg, []string{paneIDStr, "echo extra", "-e"}, &sendErr)
+	err = runSend(cfg, []string{paneIDStr, "echo extra", "-e"}, io.Discard, &sendErr)
 	if err != nil {
 		t.Fatalf("runSend failed: %v, stderr: %s", err, sendErr.String())
 	}
 
 	// 3. Test send to unknown pane
 	sendErr.Reset()
-	err = runSend(cfg, []string{"999", "echo extra"}, &sendErr)
+	err = runSend(cfg, []string{"999", "echo extra"}, io.Discard, &sendErr)
 	if err == nil {
 		t.Fatal("expected error sending to unknown pane 999, got nil")
 	}
@@ -178,7 +180,7 @@ func TestShellJoinRoundTrips(t *testing.T) {
 func TestSendRejectsExtraOperands(t *testing.T) {
 	cfg := config.Config{Socket: filepath.Join(t.TempDir(), "none.sock")}
 	var stderr bytes.Buffer
-	err := runSend(cfg, []string{"1", "echo", "one", "two"}, &stderr)
+	err := runSend(cfg, []string{"1", "echo", "one", "two"}, io.Discard, &stderr)
 	if err == nil || !strings.Contains(err.Error(), "quote") {
 		t.Fatalf("runSend with extra operands: err = %v, want a usage error mentioning quoting", err)
 	}
@@ -498,7 +500,7 @@ func TestWaitOutputAndStatusCLI(t *testing.T) {
 	paneIDStr := fmt.Sprintf("%d", paneID)
 
 	// Send echo command into pane
-	if err := runSend(cfg, []string{paneIDStr, "echo 'cli-output-check'\n"}, &stderr); err != nil {
+	if err := runSend(cfg, []string{paneIDStr, "echo 'cli-output-check'\n"}, io.Discard, &stderr); err != nil {
 		t.Fatalf("runSend failed: %v, stderr: %s", err, stderr.String())
 	}
 
@@ -944,4 +946,108 @@ func TestRunUpgradeServerAcrossVersionMismatch(t *testing.T) {
 			t.Fatalf("expected not executable error, got %v", err)
 		}
 	})
+}
+
+// paneScreenHash reads a pane's screen hash through the same status path
+// the CLI exposes.
+func paneScreenHash(t *testing.T, cfg config.Config, paneID int) string {
+	t.Helper()
+	snap, err := rpcQuery[protocol.MsgLayoutSnapshot](cfg, protocol.MsgStatusRequest{}, 2*time.Second)
+	if err != nil {
+		t.Fatalf("status query: %v", err)
+	}
+	hash, ok := snap.PaneScreenHashes[paneID]
+	if !ok || hash == "" {
+		t.Fatalf("no screen hash for pane %d in %v", paneID, snap.PaneScreenHashes)
+	}
+	return hash
+}
+
+func TestSendExpectScreenHashCLI(t *testing.T) {
+	dir := t.TempDir()
+	sockPath := filepath.Join(dir, "send.sock")
+
+	sl, err := transport.NewSocketListener(sockPath)
+	if err != nil {
+		t.Fatalf("NewSocketListener failed: %v", err)
+	}
+	defer sl.Close()
+
+	srv := server.NewServer(nil, "/bin/sh", "")
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	srv.ListenSocket(ctx, sl)
+	go func() { _ = srv.Run(ctx) }()
+
+	// Attach so the server creates a pane; then run cat, whose screen is
+	// empty and whose echo makes a send's effect observable.
+	clientConn, err := net.Dial("unix", sockPath)
+	if err != nil {
+		t.Fatalf("dial client: %v", err)
+	}
+	defer clientConn.Close()
+	if _, err := transport.Handshake(clientConn); err != nil {
+		t.Fatalf("handshake client: %v", err)
+	}
+	if err := transport.WriteClientFrame(clientConn, protocol.MsgAttach{Cols: 80, Rows: 24}); err != nil {
+		t.Fatalf("write attach: %v", err)
+	}
+	_ = clientConn.SetReadDeadline(time.Now().Add(2 * time.Second))
+	for {
+		msg, err := transport.ReadServerFrame(clientConn)
+		if err != nil {
+			t.Fatalf("reading initial server frame: %v", err)
+		}
+		if _, ok := msg.(protocol.MsgLayoutSnapshot); ok {
+			break
+		}
+	}
+
+	cfg := config.Config{Socket: sockPath}
+	var splitOut, splitErr bytes.Buffer
+	if err := runSplit(cfg, nil, []string{"cat"}, &splitOut, &splitErr); err != nil {
+		t.Fatalf("runSplit cat: %v, stderr: %s", err, splitErr.String())
+	}
+	paneIDStr := strings.TrimSpace(splitOut.String())
+	paneID, err := strconv.Atoi(paneIDStr)
+	if err != nil {
+		t.Fatalf("pane id %q: %v", paneIDStr, err)
+	}
+
+	before := paneScreenHash(t, cfg, paneID)
+
+	// A stale hash refuses the send: the keys must not land, so the
+	// screen hash is unchanged afterwards.
+	var out, errBuf bytes.Buffer
+	err = runSend(cfg, []string{paneIDStr, "x", "--expect-screen-hash", "deadbeefdeadbeef", "--json"}, &out, &errBuf)
+	if err == nil || !strings.Contains(err.Error(), "screen changed") {
+		t.Fatalf("stale hash: err = %v, want a screen-changed refusal", err)
+	}
+	if got := paneScreenHash(t, cfg, paneID); got != before {
+		t.Fatalf("refused send changed the screen: %q -> %q", before, got)
+	}
+	var refused protocol.MsgSendInputResponse
+	if err := json.Unmarshal(out.Bytes(), &refused); err != nil {
+		t.Fatalf("refusal JSON %q: %v", out.String(), err)
+	}
+	if refused.ScreenHash != before {
+		t.Fatalf("refusal hash = %q, want %q", refused.ScreenHash, before)
+	}
+	if refused.Error == "" {
+		t.Fatal("refusal JSON carries no error")
+	}
+
+	// A matching hash applies; cat echoes the key, so changed is true.
+	out.Reset()
+	errBuf.Reset()
+	if err := runSend(cfg, []string{paneIDStr, "x", "--expect-screen-hash", before, "--json"}, &out, &errBuf); err != nil {
+		t.Fatalf("matching hash: %v, stderr: %s", err, errBuf.String())
+	}
+	var applied protocol.MsgSendInputResponse
+	if err := json.Unmarshal(out.Bytes(), &applied); err != nil {
+		t.Fatalf("applied JSON %q: %v", out.String(), err)
+	}
+	if !applied.Changed {
+		t.Fatalf("changed = false after cat echoed the key (response %+v)", applied)
+	}
 }
