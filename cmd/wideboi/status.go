@@ -6,9 +6,13 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"os"
+	"strings"
 	"text/tabwriter"
 	"time"
 
+	"github.com/charmbracelet/x/ansi"
+	"github.com/charmbracelet/x/term"
 	"github.com/lmorchard/wideboi/internal/config"
 	"github.com/lmorchard/wideboi/internal/protocol"
 	"github.com/lmorchard/wideboi/internal/transport"
@@ -21,10 +25,17 @@ type statusOutput struct {
 	PaneMetadata map[int]protocol.MsgPaneMetadata      `json:"pane_metadata"`
 	SessionCWD   string                                `json:"session_cwd"`
 	WebServer    *protocol.MsgWebServerControlResponse `json:"web_server,omitempty"`
+	Tails        map[int][]string                      `json:"tails,omitempty"`
 }
 
 // runStatus connects to the server and outputs the current layout snapshot.
 func runStatus(cfg config.Config, jsonOut bool, w io.Writer) error {
+	return runStatusWithTail(cfg, jsonOut, 0, w)
+}
+
+// runStatusWithTail is runStatus plus an optional trailing-lines dump per
+// pane. tailLines zero keeps the table-only output.
+func runStatusWithTail(cfg config.Config, jsonOut bool, tailLines int, w io.Writer) error {
 	conn, err := net.Dial("unix", cfg.Socket)
 	if err != nil {
 		return fmt.Errorf("no wideboi server running at %s: %w", cfg.Socket, err)
@@ -111,6 +122,38 @@ func runStatus(cfg config.Config, jsonOut bool, w io.Writer) error {
 		}
 	}
 
+	tails := make(map[int][]string)
+	if tailLines > 0 {
+		pending := make(map[int]bool, len(snap.Columns))
+		for _, col := range snap.Columns {
+			pending[col.PaneID] = true
+			cc.SendClient(ctx, protocol.MsgDumpPaneRequest{PaneID: col.PaneID, TailLines: tailLines})
+		}
+		for len(pending) > 0 {
+			select {
+			case msg, ok := <-cc.ServerSendChan():
+				if !ok {
+					return fmt.Errorf("server closed connection before sending pane tails")
+				}
+				resp, ok := msg.(protocol.MsgDumpPaneResponse)
+				if !ok || !pending[resp.PaneID] {
+					continue
+				}
+				delete(pending, resp.PaneID)
+				if resp.Error != "" {
+					continue
+				}
+				lines := splitTail(resp.Text, statusLineWidth(w))
+				if len(lines) > tailLines {
+					lines = lines[len(lines)-tailLines:]
+				}
+				tails[resp.PaneID] = lines
+			case <-deadline:
+				return fmt.Errorf("timeout waiting for pane tails")
+			}
+		}
+	}
+
 	if jsonOut {
 		out := statusOutput{
 			Columns:      snap.Columns,
@@ -119,10 +162,31 @@ func runStatus(cfg config.Config, jsonOut bool, w io.Writer) error {
 			PaneMetadata: metas,
 			SessionCWD:   snap.SessionCWD,
 			WebServer:    webStatus,
+			Tails:        tails,
 		}
 		enc := json.NewEncoder(w)
 		enc.SetIndent("", "  ")
 		return enc.Encode(out)
+	}
+
+	if tailLines > 0 {
+		for i, col := range snap.Columns {
+			if i > 0 {
+				fmt.Fprintln(w)
+			}
+			status := snap.PaneStatuses[col.PaneID]
+			title := snap.PaneTitles[col.PaneID]
+			fmt.Fprintf(w, "[%d] %s  %s\n", col.PaneID, status.String(), title)
+			cwd := "-"
+			if m, ok := metas[col.PaneID]; ok && m.CWD != "" {
+				cwd = m.CWD
+			}
+			fmt.Fprintf(w, "cwd: %s\n", cwd)
+			for _, line := range tails[col.PaneID] {
+				fmt.Fprintln(w, line)
+			}
+		}
+		return nil
 	}
 
 	tw := tabwriter.NewWriter(w, 0, 8, 2, ' ', 0)
@@ -137,6 +201,33 @@ func runStatus(cfg config.Config, jsonOut bool, w io.Writer) error {
 		fmt.Fprintf(tw, "%d\t%d\t%d\t%s\t%s\t%s\n", col.PaneID, col.Width, col.Height, status.String(), title, cwd)
 	}
 	return tw.Flush()
+}
+
+func statusLineWidth(w io.Writer) int {
+	f, ok := w.(*os.File)
+	if !ok {
+		return 0
+	}
+	width, _, err := term.GetSize(f.Fd())
+	if err != nil || width <= 0 {
+		return 0
+	}
+	return width
+}
+
+func splitTail(text string, width int) []string {
+	text = strings.TrimRight(text, "\n")
+	if text == "" {
+		return nil
+	}
+	lines := strings.Split(text, "\n")
+	for i, line := range lines {
+		if width > 0 {
+			line = ansi.Truncate(line, width, "")
+		}
+		lines[i] = line
+	}
+	return lines
 }
 
 // runTrafficStatus asks the server for its traffic counters (#179) and

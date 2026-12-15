@@ -128,10 +128,15 @@ func (c *Client) drawNormalStatusBarLocked(scr uv.Screen, budget, y int) {
 		}
 	}
 
-	// Right side: layout mode & key hint
+	// Right side: layout mode & key hint. A pinned focused column says so
+	// here as well as in its header.
 	mode := c.layoutModeLocked().String()
-	fullRight := mode + " · " + c.prefixLabel + " for commands"
-	compactRight := mode
+	pinTag := ""
+	if c.strip != nil && c.strip.IsColumnPinned(c.focusPaneID) {
+		pinTag = "pinned · "
+	}
+	fullRight := pinTag + mode + " · " + c.prefixLabel + " for commands"
+	compactRight := pinTag + mode
 
 	if pad := budget - x - runeLen(fullRight); pad >= 2 {
 		rightX := budget - runeLen(fullRight)

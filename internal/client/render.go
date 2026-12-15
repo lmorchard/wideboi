@@ -24,6 +24,8 @@ type frameState struct {
 	// positions is each pane's 1-based column position, which is what
 	// the digit keys index. A pane missing from it gets no number.
 	positions map[int]int
+	// pinned marks panes whose column is anchored to the left margin.
+	pinned map[int]bool
 }
 
 // frameStateLocked snapshots the layout state a frame is composed from.
@@ -33,6 +35,14 @@ func (c *Client) frameStateLocked() frameState {
 	for id := range c.paneStatuses {
 		statuses[id] = c.displayStatusLocked(id)
 	}
+	pinned := make(map[int]bool)
+	if c.strip != nil {
+		for _, col := range c.strip.Columns() {
+			if col.Pinned {
+				pinned[col.PaneID] = true
+			}
+		}
+	}
 	return frameState{
 		placements:     c.placements,
 		focusPaneID:    c.focusPaneID,
@@ -40,6 +50,7 @@ func (c *Client) frameStateLocked() frameState {
 		paneTitles:     c.paneTitles,
 		paneActivities: c.paneActivities,
 		positions:      c.positionsLocked(),
+		pinned:         pinned,
 	}
 }
 
@@ -121,11 +132,12 @@ func (c *Client) composeFrameLocked(dst uv.Screen, st frameState) *protocol.Plac
 		// Bold ┃ if adjacent to focused pane, otherwise │.
 		if c.layoutModeLocked() != protocol.LayoutCards && p.Dst.Max.X < c.cols {
 			// Find if the adjacent pane in the original slice is focused
-			var adjacentFocused bool
+			var adjacentFocused, nextPinned bool
 			for j, orig := range st.placements {
 				if orig.PaneID == p.PaneID {
-					if j+1 < len(st.placements) && st.placements[j+1].PaneID == st.focusPaneID {
-						adjacentFocused = true
+					if j+1 < len(st.placements) {
+						adjacentFocused = st.placements[j+1].PaneID == st.focusPaneID
+						nextPinned = st.pinned[st.placements[j+1].PaneID]
 					}
 					break
 				}
@@ -133,7 +145,7 @@ func (c *Client) composeFrameLocked(dst uv.Screen, st frameState) *protocol.Plac
 
 			divider := "│"
 			style := c.theme.Divider
-			if adjacentFocused {
+			if adjacentFocused || nextPinned {
 				divider = "┃"
 				style = c.theme.FocusDivider
 			}
@@ -149,7 +161,7 @@ func (c *Client) composeFrameLocked(dst uv.Screen, st frameState) *protocol.Plac
 			if frame.Min.X < p.Dst.Min.X {
 				divider := "│"
 				style := c.theme.Divider
-				if p.PaneID == st.focusPaneID {
+				if p.PaneID == st.focusPaneID || st.pinned[p.PaneID] {
 					divider = "┃"
 					style = c.theme.FocusDivider
 				}
@@ -188,6 +200,10 @@ func (c *Client) drawPaneHeaderLocked(dst uv.Screen, x, y, width, id int, isFocu
 			compose.WriteStyled(dst, curX, y, r, s)
 			curX += w
 		}
+	}
+
+	if st.pinned[id] {
+		writeCell("⚑", headerStyle)
 	}
 
 	// Leading prefix (position or space).

@@ -5,7 +5,6 @@ import (
 	"io"
 	"os"
 	"os/exec"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -17,15 +16,14 @@ import (
 // of it survives by design. If this fails, something is reaping
 // again -- read docs/LESSONS.md's Teardown section before "fixing" it.
 func TestHangupLeavesANohupJobRunning(t *testing.T) {
-	if runtime.GOOS == "linux" && os.Getenv("GITHUB_ACTIONS") == "true" {
-		t.Skip("planted nohup job dies instantly on GitHub Actions Linux runners; see #410")
-	}
-	p, err := ptyx.Spawn([]string{"/bin/sh"}, 40, 10, t.TempDir())
+	dir := t.TempDir()
+	p, err := ptyx.Spawn([]string{"/bin/sh"}, 40, 10, dir)
 	if err != nil {
 		t.Fatalf("Spawn: %v", err)
 	}
 	tag := fmt.Sprintf("wideboi-nohup-%d", time.Now().UnixNano())
-	cmd := fmt.Sprintf("%s && nohup ./%s 300 >/dev/null 2>&1 &\n", linkSleepAs(tag), tag)
+	plantNohupJob(t, dir, tag)
+	cmd := fmt.Sprintf("nohup ./%s >/dev/null 2>&1 &\n", tag)
 	if _, err := io.WriteString(p.Master, cmd); err != nil {
 		t.Fatalf("write to pty: %v", err)
 	}
@@ -74,21 +72,22 @@ func TestHangupIsIdempotent(t *testing.T) {
 	}
 }
 
-// linkSleepAs returns a shell command that symlinks sleep into the
-// pane's cwd under a unique name, so the planted job is findable in ps
-// by that name.
+// plantNohupJob writes a tagged shell script into the pane's cwd. The
+// script loops on sleep so its own command line keeps the tag visible
+// to ps, and nohup's ignored SIGHUP is inherited across both execs.
 //
-// The obvious spelling is `exec -a TAG sleep 300`. `exec -a` is a bash
-// builtin, not POSIX: on Ubuntu /bin/sh is dash, which answers
-// `exec: -a: not found`. macOS /bin/sh is bash, which is why that
-// survived until CI ran on Linux.
-//
-// A symlink rather than a copy: copying a system binary on macOS
-// breaks its code signature and the kernel SIGKILLs it immediately
-// ("Killed: 9"). A symlink keeps the signature, works in any POSIX
-// shell, and still gives ps a distinct argv[0].
-func linkSleepAs(tag string) string {
-	return fmt.Sprintf("ln -s \"$(command -v sleep)\" ./%s", tag)
+// A tagged symlink to sleep is the obvious spelling and used to work
+// locally, but GitHub Actions Linux runners route coreutils through an
+// applet shim: /usr/bin/sleep is a symlink to the multiplexer, and
+// executing it under another name fails closed with "Requested utility
+// does not match executable name" before the job starts (#410). A
+// script has no applet to mismatch.
+func plantNohupJob(t *testing.T, dir, tag string) {
+	t.Helper()
+	script := "#!/bin/sh\nwhile :; do sleep 1; done\n"
+	if err := os.WriteFile(dir+"/"+tag, []byte(script), 0o755); err != nil {
+		t.Fatalf("write nohup job: %v", err)
+	}
 }
 
 // waitForProcess polls the real process table until a process matching
