@@ -62,6 +62,9 @@ func decideHookStatus(in hookStatusInput) (string, error) {
 		return "", fmt.Errorf("hook-status: unknown event %q", event)
 	}
 
+	if strings.TrimSpace(in.Default) == "" {
+		return "", errors.New("hook-status: --default is empty")
+	}
 	if _, _, err := parsePaneStatusWord(in.Default); err != nil {
 		return "", fmt.Errorf("hook-status: --default: %w", err)
 	}

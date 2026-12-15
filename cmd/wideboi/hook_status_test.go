@@ -77,6 +77,11 @@ func TestDecideHookStatus(t *testing.T) {
 			wantErr: "no event name",
 		},
 		{
+			name:    "empty default is an error",
+			in:      hookStatusInput{Event: "Stop"},
+			wantErr: "--default is empty",
+		},
+		{
 			name:    "unknown event is an error",
 			in:      hookStatusInput{Event: "BeforeEverything", Default: "working"},
 			wantErr: `unknown event "BeforeEverything"`,
