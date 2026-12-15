@@ -129,7 +129,7 @@ func parseCLI(args []string) (cliOptions, error) {
 			continue
 		}
 		arg := args[i]
-		if opts.subcommand == "" && (arg == "split" || arg == "send" || arg == "capture" || arg == "dump-pane" || arg == "pipe-pane" || arg == "close" || arg == "wait" || arg == "upgrade-server" || arg == "web" || arg == "prompt" || arg == "palette" || arg == "trust" || arg == "untrust" || arg == "rename-pane" || arg == "show-clipboard" || arg == "set-pane-status" || arg == "wait-output" || arg == "wait-status" || arg == "events") {
+		if opts.subcommand == "" && (arg == "split" || arg == "send" || arg == "capture" || arg == "dump-pane" || arg == "pipe-pane" || arg == "close" || arg == "wait" || arg == "upgrade-server" || arg == "web" || arg == "prompt" || arg == "palette" || arg == "trust" || arg == "untrust" || arg == "rename-pane" || arg == "show-clipboard" || arg == "set-pane-status" || arg == "hook-status" || arg == "wait-output" || arg == "wait-status" || arg == "events") {
 			opts.subcommand = arg
 			opts.subcommandArgs = args[i+1:]
 			opts.globalArgs = append([]string(nil), flagArgs...)
@@ -193,6 +193,10 @@ func printHelp(w io.Writer) {
   wideboi [flags] set-pane-status <status> [pane-id]
                              Set or clear a pane's status (working, input, done, failed,
                              idle, clear; uses $WIDEBOI_PANE_ID if omitted)
+  wideboi [flags] hook-status [--event <name>] [--default <status>] [--waiting-tool <name>]... [--pane <id>]
+                             Read a hook payload from stdin and write the pane
+                             status it calls for; --waiting-tool names a tool
+                             whose invocation blocks on the user
   wideboi [flags] show-clipboard [--json]
                              Print the most recent text a pane copied (OSC 52)
   wideboi [flags] wait [--timeout <duration>] <pane-id>
@@ -398,6 +402,8 @@ func main() {
 		fatal(runRenamePane(cfg, opts.subcommandArgs, os.Stderr))
 	case "set-pane-status":
 		fatal(runSetPaneStatus(cfg, opts.subcommandArgs, os.Stderr))
+	case "hook-status":
+		fatal(runHookStatus(cfg, opts.subcommandArgs, os.Stdin, os.Stderr))
 	case "show-clipboard":
 		fatal(runShowClipboard(cfg, opts.subcommandArgs, os.Stdout, os.Stderr))
 	case "wait":

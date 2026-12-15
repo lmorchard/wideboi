@@ -46,6 +46,7 @@ func TestParseCLISubcommands(t *testing.T) {
 		{args: []string{"show-clipboard", "--json"}, wantSub: "show-clipboard"},
 		{args: []string{"set-pane-status", "working"}, wantSub: "set-pane-status"},
 		{args: []string{"set-pane-status", "input", "12"}, wantSub: "set-pane-status"},
+		{args: []string{"hook-status", "--event", "PreToolUse"}, wantSub: "hook-status"},
 		{args: []string{"wait-output", "3", "pattern"}, wantSub: "wait-output"},
 		{args: []string{"wait-status", "3", "done"}, wantSub: "wait-status"},
 		{args: []string{"events", "--json"}, wantSub: "events"},
