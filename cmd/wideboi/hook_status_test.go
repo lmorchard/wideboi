@@ -238,7 +238,16 @@ func TestHookStatusWritesPaneStatus(t *testing.T) {
 
 func TestHookStatusRejectsBadInputBeforeWriting(t *testing.T) {
 	cfg, paneID := startHookStatusServer(t)
+	// Point the caller-pane lookup at the real pane so a validation miss would
+	// reach the dead socket and fail with a dial error, which the cases below
+	// treat as a write attempt.
+	t.Setenv("WIDEBOI_PANE_ID", fmt.Sprintf("%d", paneID))
 	bad := config.Config{Socket: filepath.Join(t.TempDir(), "absent.sock")}
+
+	// The pane is a live shell, so its heuristic status depends on what the
+	// shell just wrote. Take it as observed: the invariant is that nothing
+	// below changes it, not that it holds some particular value.
+	before := paneStatus(t, cfg, paneID)
 
 	// The socket above does not exist, so any attempt to write fails with a
 	// dial error. Each case below must fail earlier, which proves the command
@@ -301,7 +310,7 @@ func TestHookStatusRejectsBadInputBeforeWriting(t *testing.T) {
 	}
 
 	// The rejected cases above never ran against the real pane.
-	if got := paneStatus(t, cfg, paneID); got != protocol.StatusIdle {
-		t.Fatalf("real pane changed while bad input was rejected: status = %v, want idle", got)
+	if got := paneStatus(t, cfg, paneID); got != before {
+		t.Fatalf("real pane changed while bad input was rejected: status %v -> %v", before, got)
 	}
 }
