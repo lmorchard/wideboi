@@ -226,15 +226,11 @@ always outranks both.
 
 #### Recommended Claude Code Hooks (`~/.claude/settings.json`)
 
-```json
-{
-  "hooks": {
-    "UserPromptSubmit": [{ "type": "command", "command": "wideboi set-pane-status working" }],
-    "Notification": [{ "type": "command", "command": "wideboi set-pane-status input" }],
-    "Stop": [{ "type": "command", "command": "wideboi set-pane-status done" }]
-  }
-}
-```
+Use `hook-status`, described below, rather than mapping `Notification` straight
+to `input`. Claude Code fires `Notification` for an unaccepted suggestion in the
+composer as well as for a real question, so `set-pane-status input` there marks
+an idle pane as waiting. The two-minute trust window bounds the mistake but does
+not prevent it.
 
 ### `hook-status`: write status from the hook payload
 
@@ -282,6 +278,49 @@ Claude Code passes the payload on stdin, so declare the tool that blocks:
   }
 }
 ```
+
+#### Telling a question from an unaccepted suggestion
+
+A pane can report `needs_input` for two different situations. Only one of them
+needs a person:
+
+- **A real question.** An `Ask` panel is up and the agent is blocked until
+  someone chooses. The panel draws its own box with `❯ ◉` / `○` option markers
+  and a Submit row; it has no `❯ <text>` composer line.
+- **An unaccepted suggestion.** The composer holds dimmed ghost text that
+  nothing has accepted. The agent is not blocked: one TAB and Enter clears it.
+
+For a pane whose hooks use `hook-status --waiting-tool`, this distinction is
+already made at the source and the status is trustworthy. For any other pane,
+`dump-pane --ansi` carries the discriminator in SGR attributes:
+
+```bash
+wideboi dump-pane "$PANE_ID" --ansi | tail -3
+```
+
+```
+# suggestion — agent is idle, nothing is waiting
+❯ \e[2mlet's tackle the package Makefile push targets\e[m
+```
+
+`\e[2m` is SGR faint (`\x1b[2m`). Suggestion text is faint; real typed input and
+the `❯ ` prompt marker are not. Treat a faint composer line as an idle pane, not
+as a question.
+
+Limits of the check:
+
+- Plain `dump-pane` drops SGR attributes, so `--ansi` is required.
+- Faint may be combined with other SGR codes in one sequence, and the reset may
+  be `\e[0m` or `\e[m`.
+- The character after `❯` is U+00A0 (no-break space), not an ASCII space, so
+  match the marker and the SGR state rather than a literal `"> "` prefix.
+- An `Ask` panel has no `❯ <text>` line at all. Finding one is not a question.
+- A pane whose hooks still write `input` on `Notification` can report
+  `needs_input` for up to two minutes after the suggestion appears. Past that
+  window the screen decides.
+
+Prefer the `hook-status` hooks above. This check is the fallback for panes whose
+hooks were configured before `hook-status` existed.
 
 ### `status`: inspect the session
 
