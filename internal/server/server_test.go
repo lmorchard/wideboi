@@ -673,9 +673,34 @@ func TestResizePropagatesToPanes(t *testing.T) {
 
 	tp.SendClient(ctx, protocol.MsgResize{Cols: 100, Rows: 40})
 
-	snap := recvLayoutSnapshot(t, tp.ServerSend, 2*time.Second)
-	if len(snap.Columns) == 0 {
-		t.Fatal("expected columns after resize")
+	// A shell can emit output at any moment, and every emission broadcasts a
+	// layout snapshot of its own. Wait for the resize to be observed in the
+	// panes themselves rather than assuming the next snapshot is the one the
+	// resize produced.
+	var snap protocol.MsgLayoutSnapshot
+	deadline := time.After(2 * time.Second)
+wait:
+	for {
+		select {
+		case msg := <-tp.ServerSend:
+			s, ok := msg.(protocol.MsgLayoutSnapshot)
+			if !ok || len(s.Columns) == 0 {
+				continue
+			}
+			snap = s
+			settled := true
+			for _, col := range s.Columns {
+				if _, rows, ok := srv.PaneSize(col.PaneID); !ok || rows != 38 {
+					settled = false
+					break
+				}
+			}
+			if settled {
+				break wait
+			}
+		case <-deadline:
+			t.Fatalf("resize to 40 rows was not observed; last snapshot had %d columns", len(snap.Columns))
+		}
 	}
 	for _, col := range snap.Columns {
 		cols, rows, ok := srv.PaneSize(col.PaneID)
