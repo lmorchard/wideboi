@@ -511,7 +511,7 @@ func (p *Pane) ScreenHash() string {
 	if p.grid == nil {
 		return ""
 	}
-	text, _ := p.grid.DumpText(false, 0, 0, 0, false)
+	text, _ := p.DumpText(false, 0, 0, 0, false)
 	sum := sha256.Sum256([]byte(text))
 	return hex.EncodeToString(sum[:8])
 }
@@ -522,7 +522,7 @@ func (p *Pane) ScreenTail(lines int) string {
 	if p.grid == nil {
 		return ""
 	}
-	text, _ := p.grid.DumpText(false, 0, 0, lines, false)
+	text, _ := p.DumpText(false, 0, 0, lines, false)
 	return text
 }
 
