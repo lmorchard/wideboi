@@ -72,6 +72,7 @@ func TestSustainedOutputFrameGaps(t *testing.T) {
 		screen := &pauseHarnessScreen{Surface: compose.NewSurface(cols*panes+2, rows+2)}
 
 		grids := make([]term.Grid, panes)
+		panesByID := make([]*server.Pane, panes)
 		baselines := make([]protocol.MsgPaneUpdate, panes)
 		for i := range grids {
 			grid := term.NewVT(cols, rows)
@@ -82,11 +83,12 @@ func TestSustainedOutputFrameGaps(t *testing.T) {
 					"previous output line %d %s\r\n", line, strings.Repeat("x", cols-40))))
 			}
 			grids[i] = grid
-			pane := server.NewCustomPane(i+1, grid, cols, rows)
-			update, ok := pane.UpdateMessageForOffset(0, false)
+			panesByID[i] = server.NewCustomPane(i+1, grid, cols, rows)
+			update, ok := panesByID[i].UpdateMessageForOffset(0, false)
 			if !ok {
 				t.Fatalf("pane %d produced no initial update", i+1)
 			}
+			update.Generation = 1
 			baselines[i] = update
 			cli.HandleServerMsg(update)
 		}
@@ -99,11 +101,14 @@ func TestSustainedOutputFrameGaps(t *testing.T) {
 			for i := range grids {
 				_, _ = grids[i].Write([]byte(fmt.Sprintf(
 					"frame %d pane %d: %s\r\n", frame, i+1, strings.Repeat("y", cols-60))))
-				pane := server.NewCustomPane(i+1, grids[i], cols, rows)
-				next, ok := pane.UpdateMessageForOffset(0, false)
+				next, ok := panesByID[i].UpdateMessageForOffset(0, false)
 				if !ok {
 					t.Fatalf("pane %d produced no update", i+1)
 				}
+				// The render does not stamp the wire generation; the
+				// server's broadcaster does. Without this, BuildPanePatch
+				// refuses and every frame is a full update.
+				next.Generation = baselines[i].Generation + 1
 				var msg any = next
 				if patch, ok := protocol.BuildPanePatch(baselines[i], next); ok {
 					msg = patch
@@ -184,8 +189,9 @@ func startHarnessProfiles(t *testing.T) func() {
 		t.Logf("CPU profile: %s", path)
 	}
 
-	if os.Getenv("WIDEBOI_MUTEXPROFILE") != "" {
+	if prefix := os.Getenv("WIDEBOI_MUTEXPROFILE"); prefix != "" {
 		runtime.SetMutexProfileFraction(1)
+		t.Logf("mutex profile prefix: %s", prefix)
 	}
 
 	return func() {

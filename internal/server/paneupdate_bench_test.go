@@ -83,6 +83,7 @@ func BenchmarkPaneUpdateStream(b *testing.B) {
 	}
 	p := &Pane{id: 1, grid: grid, cols: cols, rows: rows, input: make(chan uv.Event, 1), closed: make(chan struct{})}
 	base, _ := p.UpdateMessage()
+	base.Generation = 1
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
@@ -91,6 +92,9 @@ func BenchmarkPaneUpdateStream(b *testing.B) {
 		if !ok {
 			b.Fatal("no update")
 		}
+		// The render does not stamp the wire generation; the server's
+		// broadcaster does.
+		next.Generation = base.Generation + 1
 		var msg any = next
 		if patch, ok := protocol.BuildPanePatch(base, next); ok {
 			msg = patch
