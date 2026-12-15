@@ -196,10 +196,11 @@ func printHelp(w io.Writer) {
   wideboi [flags] set-pane-status <status> [pane-id]
                              Set or clear a pane's status (working, input, done, failed,
                              idle, clear; uses $WIDEBOI_PANE_ID if omitted)
-  wideboi [flags] hook-status [--event <name>] [--default <status>] [--waiting-tool <name>]... [--pane <id>]
+  wideboi [flags] hook-status [--event <name>] [--default <status>] [--waiting-tool <name>]... [--pane <id>] [--strict]
                              Read a hook payload from stdin and write the pane
                              status it calls for; --waiting-tool names a tool
-                             whose invocation blocks on the user
+                             whose invocation blocks on the user. An
+                             undeliverable status is silent unless --strict
   wideboi [flags] show-clipboard [--json]
                              Print the most recent text a pane copied (OSC 52)
   wideboi [flags] wait [--timeout <duration>] <pane-id>

@@ -260,6 +260,15 @@ echo "$HOOK_PAYLOAD" | wideboi hook-status \
 Missing or malformed JSON on stdin exits non-zero before writing anything, so a
 broken hook cannot leave a pane stuck on a guessed status.
 
+A hook invocation is best-effort. When the status cannot be delivered at all —
+no server on the socket, a server speaking another protocol (long sessions
+outlive rebuilds), or no caller pane id because the agent runs outside a
+wideboi pane — `hook-status` writes nothing and exits 0, so a hook never fails
+the agent. Pass `--strict` to see the reason while wiring hooks up. A malformed
+payload, an unknown event, or an invalid `--default` still exits non-zero:
+those are mistakes in the hook command, not an environment that cannot carry
+the status.
+
 Claude Code passes the payload on stdin, so declare the tool that blocks:
 
 ```json
