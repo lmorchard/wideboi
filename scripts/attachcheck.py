@@ -26,6 +26,7 @@ Never hangs: every wait is bounded and every child is reaped.
 import argparse
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -886,6 +887,86 @@ def case_attached_client_idle_emits_no_bytes(fail):
         srv.stop()
 
 
+# OSC 7501 reports are ST-terminated. The body is printable; matching it
+# separately from BEL lets a test prove which terminator the client used.
+HOST_STATUS_RE = re.compile(rb"\x1b\]7501;([^\x07\x1b]*)\x1b\\")
+
+
+def case_host_status_reports_focus_and_clears(fail):
+    """#427: iTerm2 3.7.10 rich tabs read the focused pane's OSC 7501
+    report from the host terminal. It must appear once on attach, follow
+    a focus move with exactly one report, and be cleared on detach."""
+    srv = Server()
+    c = None
+    try:
+        c = Client()
+        if not c.wait_for(lambda out: b"app=wideboi" in out):
+            fail("attached client never wrote an OSC 7501 report to its terminal")
+            return
+        out = c.output()
+        if b"\x1b]7501;?" in out:
+            fail("client sent the OSC 7501 feature-detection query; "
+                 "its reply arrives on stdin")
+        initial = HOST_STATUS_RE.findall(out)
+        if not initial:
+            fail("no OSC 7501 report was captured")
+        if not all(b"app=wideboi" in r for r in initial):
+            fail(f"a report does not name wideboi: {initial!r}")
+        for previous, current in zip(initial, initial[1:]):
+            if previous == current:
+                fail(f"the same OSC 7501 report was written twice: {current!r}")
+
+        # A second pane, then an explicit focus move. Measure from a
+        # settled focus so the count is about this move alone.
+        c.type(b"\x02n")
+        c.type(b"\x021")
+        settle_output(c.drainer, timeout=SETTLE)
+        before = HOST_STATUS_RE.findall(c.output())
+        c.type(b"\x022")
+        after = HOST_STATUS_RE.findall(c.output())
+        if len(after) != len(before) + 1:
+            fail(f"a focus move wrote {len(after) - len(before)} OSC 7501 "
+                 f"reports, want exactly 1")
+        # The payload may be identical: two panes with the same status
+        # and no terminal title report the same fields. Focus is the
+        # edge, so the count is the assertion.
+
+        status = c.detach()
+        if status is None:
+            fail("C-b d did not exit the client")
+        out = c.output()
+        if b"\x1b]7501;state=clear\x1b\\" not in out:
+            fail("detach did not write OSC 7501 state=clear")
+        clear_at = out.rfind(b"state=clear")
+        if clear_at > out.rfind(ALT_SCREEN_EXIT):
+            fail("the clear was written after the terminal was restored")
+    finally:
+        if c is not None:
+            c.kill()
+        srv.stop()
+
+
+def case_host_status_off_writes_nothing(fail):
+    """--host-status off must suppress the attach report, every later
+    report, and the teardown clear."""
+    srv = Server()
+    c = None
+    try:
+        c = Client(args=("--host-status", "off"))
+        c.type(b"\x02n")
+        if b"7501" in c.output():
+            fail(f"--host-status off still wrote OSC 7501: {c.output()[-300:]!r}")
+        status = c.detach()
+        if status is None:
+            fail("C-b d did not exit the client")
+        if b"7501" in c.output():
+            fail("--host-status off wrote a clear on detach")
+    finally:
+        if c is not None:
+            c.kill()
+        srv.stop()
+
+
 def case_attached_client_presents_no_empty_frames(fail):
     """The attach frame loop is a separate copy of smoke's, so it needs
     its own check that a frame is presented only when it changed (#77).
@@ -1135,6 +1216,8 @@ CASES = [
     ("attach renders pane content over the socket", case_attach_renders_pane_content),
     ("attached client emits no bytes while idle", case_attached_client_idle_emits_no_bytes),
     ("attached client presents no empty frames", case_attached_client_presents_no_empty_frames),
+    ("host status reports focus and clears", case_host_status_reports_focus_and_clears),
+    ("host status off writes nothing", case_host_status_off_writes_nothing),
     ("styled output does not kill the connection", case_styled_output_does_not_kill_the_connection),
     ("multibyte title does not kill the connection", case_multibyte_title_does_not_kill_the_connection),
     ("attached control mode offers detach", case_attached_control_mode_offers_detach),

@@ -189,6 +189,10 @@ func runStatusWithTail(cfg config.Config, jsonOut bool, tailLines int, w io.Writ
 		return nil
 	}
 
+	if width := statusLineWidth(w); width > 0 && width < narrowStatusWidth {
+		return writeNarrowStatus(w, snap, metas)
+	}
+
 	tw := tabwriter.NewWriter(w, 0, 8, 2, ' ', 0)
 	fmt.Fprintln(tw, "PANE ID\tWIDTH\tHEIGHT\tSTATUS\tTITLE\tCWD")
 	for _, col := range snap.Columns {
@@ -201,6 +205,31 @@ func runStatusWithTail(cfg config.Config, jsonOut bool, tailLines int, w io.Writ
 		fmt.Fprintf(tw, "%d\t%d\t%d\t%s\t%s\t%s\n", col.PaneID, col.Width, col.Height, status.String(), title, cwd)
 	}
 	return tw.Flush()
+}
+
+// narrowStatusWidth is the terminal width below which status prints one block
+// per pane instead of a table. The table's natural width is wider than this:
+// its header alone is 44 columns, and a row adds three numbers and three
+// fields, so narrower terminals wrap it mid-row.
+const narrowStatusWidth = 60
+
+// writeNarrowStatus prints one block per pane: a divider, the heading, the
+// title, and the CWD when the pane has one. The table's columns do not fit in
+// a narrow terminal, so the values become lines instead.
+func writeNarrowStatus(w io.Writer, snap *protocol.MsgLayoutSnapshot, metas map[int]protocol.MsgPaneMetadata) error {
+	divider := strings.Repeat("-", 26)
+	for _, col := range snap.Columns {
+		fmt.Fprintln(w, divider)
+		fmt.Fprintf(w, "[%d] %s\n", col.PaneID, snap.PaneStatuses[col.PaneID].String())
+		fmt.Fprintln(w, snap.PaneTitles[col.PaneID])
+		if m, ok := metas[col.PaneID]; ok && m.CWD != "" {
+			fmt.Fprintf(w, "cwd: %s\n", m.CWD)
+		}
+	}
+	if len(snap.Columns) > 0 {
+		fmt.Fprintln(w, divider)
+	}
+	return nil
 }
 
 func statusLineWidth(w io.Writer) int {
