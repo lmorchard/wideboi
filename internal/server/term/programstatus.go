@@ -399,7 +399,7 @@ func (g *vtGrid) ProgramStatus() protocol.PaneActivity {
 	children := 0
 	prefix := id + "/"
 	for key := range g.programStatusRecords {
-		if strings.HasPrefix(key, prefix) {
+		if (id == "" && key != "") || (id != "" && strings.HasPrefix(key, prefix)) {
 			children++
 		}
 	}
@@ -415,13 +415,24 @@ func (g *vtGrid) ProgramStatus() protocol.PaneActivity {
 	}
 }
 
+func osc7501Depth(id string) int {
+	if id == "" {
+		return 0
+	}
+	return strings.Count(id, "/") + 1
+}
+
 func (g *vtGrid) bestOSC7501Locked() (string, osc7501Record, bool) {
 	var bestID string
 	var best osc7501Record
 	found := false
 	for id, record := range g.programStatusRecords {
-		if !found || osc7501Priority(record.state) > osc7501Priority(best.state) ||
-			(osc7501Priority(record.state) == osc7501Priority(best.state) && record.updated > best.updated) {
+		prio := osc7501Priority(record.state)
+		bestPrio := osc7501Priority(best.state)
+		depth := osc7501Depth(id)
+		bestDepth := osc7501Depth(bestID)
+		if !found || prio > bestPrio ||
+			(prio == bestPrio && (depth > bestDepth || (depth == bestDepth && record.updated > best.updated))) {
 			bestID, best, found = id, record, true
 		}
 	}

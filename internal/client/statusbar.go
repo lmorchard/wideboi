@@ -114,6 +114,20 @@ func (c *Client) drawNormalStatusBarLocked(scr uv.Screen, budget, y int) {
 		}
 	}
 
+	if a, ok := c.paneActivities[c.focusPaneID]; ok {
+		text := a.Msg
+		if a.HasProgress {
+			if text != "" {
+				text += " "
+			}
+			text += fmt.Sprintf("%d%%", a.Progress)
+		}
+		if text != "" && x+1+runeLen(text) <= budget {
+			compose.WriteStyled(scr, x+1, y, text, c.theme.Dim)
+			x += 1 + runeLen(text)
+		}
+	}
+
 	// Right side: layout mode & key hint
 	mode := c.layoutModeLocked().String()
 	fullRight := mode + " · " + c.prefixLabel + " for commands"

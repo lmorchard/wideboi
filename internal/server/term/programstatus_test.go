@@ -72,6 +72,30 @@ func TestOSC7501RetainsDetail(t *testing.T) {
 	}
 }
 
+func TestOSC7501RootChildrenAndDepthTieBreak(t *testing.T) {
+	g := NewVT(20, 5)
+	defer g.Close()
+	writeOSC7501(t, g, "state=working")
+	writeOSC7501(t, g, "state=done:id=build")
+	a := g.(*vtGrid).ProgramStatus()
+	if a.State != protocol.StatusWorking {
+		t.Fatalf("state = %v, want working (the root outranks done)", a.State)
+	}
+	if a.Children != 1 {
+		t.Fatalf("root children = %d, want 1", a.Children)
+	}
+
+	g2 := NewVT(20, 5)
+	defer g2.Close()
+	childMsg := base64.StdEncoding.EncodeToString([]byte("child"))
+	rootMsg := base64.StdEncoding.EncodeToString([]byte("root"))
+	writeOSC7501(t, g2, "state=working:id=build:msg="+childMsg)
+	writeOSC7501(t, g2, "state=working:msg="+rootMsg)
+	if got := g2.(*vtGrid).ProgramStatus().Msg; got != "child" {
+		t.Fatalf("tie-break message = %q, want the deeper child", got)
+	}
+}
+
 func TestOSC7501AcceptsSTTerminator(t *testing.T) {
 	g := NewVT(20, 5)
 	defer g.Close()

@@ -18,8 +18,12 @@ func TestPaneActivityAppearsInHeaderAndStatus(t *testing.T) {
 	})
 	scr := newFakeHostScreen(100, 30)
 	cli.Draw(scr)
-	whole := strings.Join(scr.text(), "\n")
-	if !strings.Contains(whole, "building") || !strings.Contains(whole, "42%") {
-		t.Fatalf("activity detail missing from the frame:\n%s", whole)
+	lines := scr.text()
+	header, status := lines[0], lines[len(lines)-1]
+	if !strings.Contains(header, "building") || !strings.Contains(header, "42%") {
+		t.Fatalf("activity detail missing from header: %q", header)
+	}
+	if !strings.Contains(status, "building") || !strings.Contains(status, "42%") {
+		t.Fatalf("activity detail missing from status bar: %q", status)
 	}
 }
