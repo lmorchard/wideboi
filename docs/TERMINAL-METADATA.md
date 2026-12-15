@@ -92,6 +92,15 @@ Wideboi supports four classes of terminal metadata:
   prompt or command end; `done` and `error` survive until new work starts.
 - **Wire**: `protocol.PaneActivity` in `MsgLayoutSnapshot.PaneActivities`
   (protocol version 32).
+- **Forwarding to the host (#427)**: the client re-emits the focused pane's
+  most urgent record as `OSC 7501 ; state=...:app=wideboi:... ST` on the host
+  terminal, so iTerm2 3.7.10 rich tabs can show it. The report is
+  edge-triggered -- once on attach, on focus change, and when the record
+  changes -- and `state=clear` is written on detach and quit. A pane with no
+  record reports a `PaneStatus`-derived state under its terminal title.
+  `--host-status off` (or `host_status = "off"`) suppresses all of it.
+  See [MANUAL.md](MANUAL.md#rich-tab-status-iterm2-3710-and-later) for the
+  iTerm2 profile setting and the manual check.
 
 
 ---

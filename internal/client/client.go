@@ -72,6 +72,7 @@ type Client struct {
 	theme              Theme
 	notifications      string
 	onNotification     func(title, msg string)
+	hostStatus         hostStatusState
 	// mouseTracking is which panes' children have asked for mouse
 	// events, from MsgPaneUpdate. grab is a drag being forwarded to one.
 	mouseTracking map[int]bool

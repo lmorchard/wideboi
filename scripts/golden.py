@@ -71,8 +71,12 @@ def capture() -> str:
     # because the server also leaves its lock file beside the socket.
     run_dir = private_run_dir("wideboi-golden-")
     sock = os.path.join(run_dir, "s.sock")
+    # The host-status report is edge-triggered on the first presented
+    # frame, and whether that beat the shell's status transition is
+    # timing. Its words are not part of the startup screen, and
+    # attachcheck.py covers the sequence deterministically (#427).
     pid, fd = spawn_in_pty(harness_args("./bin/wideboi"), 100, 30, True,
-                           {"WIDEBOI_SOCK": sock})
+                           {"WIDEBOI_SOCK": sock, "WIDEBOI_HOST_STATUS": "off"})
     d = Drainer(fd)
     d.start()
     time.sleep(2.0)

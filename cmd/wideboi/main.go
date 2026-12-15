@@ -93,6 +93,7 @@ func newFlagSet(opts *cliOptions) *flag.FlagSet {
 	fs.BoolVar(&opts.flags.EndSessionOnOwnerLoss, "end-session-on-owner-loss", false, "end the session when its owning terminal hangs up or the owner dies without detaching")
 	fs.BoolVar(&opts.flags.AllowNested, "allow-nested", false, "allow running nested wideboi sessions inside an existing session")
 	fs.StringVar(&opts.flags.Notifications, "notifications", "", "desktop notifications: auto (default), osc9, osc99, bell, off")
+	fs.StringVar(&opts.flags.HostStatus, "host-status", "", "host terminal status via OSC 7501: auto (default), off")
 	fs.BoolVar(&opts.flags.TrustProject, "trust-project", false, "trust project configuration (.wideboi.toml) to execute commands and security settings")
 	fs.IntVar(&opts.ownerFD, "owner-fd", -1, "internal: inherited owner connection")
 	fs.BoolVar(&opts.showVer, "v", false, "display version and build information")
@@ -246,6 +247,9 @@ Flags:
       --allow-nested     Allow running nested wideboi sessions inside an existing session
       --notifications <mode>
                          Desktop host notifications: auto (default), osc9, osc99, bell, off
+      --host-status <mode>
+                         Report the focused pane's status to the host terminal with
+                         OSC 7501 for rich tab content: auto (default), off
   -v, --version          Print version and exit
   -h, --help             Show this help text and exit
 
@@ -255,6 +259,7 @@ Environment Variables:
   WIDEBOI_SESSION        Session name override
   WIDEBOI_ALLOW_NESTED   =1 to allow running nested wideboi sessions inside an existing session
   WIDEBOI_NOTIFICATIONS  Desktop notifications mode: auto, osc9, osc99, bell, off
+  WIDEBOI_HOST_STATUS    Host terminal status mode: auto (default), off
   WIDEBOI_WEBSOCKET      Address for WebSocket server (e.g. "127.0.0.1:8080")
   WIDEBOI_TLS            Enable TLS/HTTPS for web server (default true)
   WIDEBOI_DISABLE_TLS    Disable TLS/HTTPS for web server
@@ -962,6 +967,8 @@ func runClient(cfg config.Config, bindings []keys.Binding, conn net.Conn, server
 	// included; before this, SIGTERM to an attached client left the
 	// host terminal in the alt screen. Deferred after cancel so it
 	// runs first, while ctx is still live.
+	var cli *client.Client
+
 	var guard *hostterm.Guard
 	guard = hostterm.NewGuard(func() error {
 		stopped.Store(true)
@@ -994,6 +1001,14 @@ func runClient(cfg config.Config, bindings []keys.Binding, conn net.Conn, server
 		screenLock.Lock()
 		defer screenLock.Unlock()
 		if started.Load() {
+			// Remove the host terminal's OSC 7501 report before leaving
+			// the alt screen. A rich tab keeps that metadata after the
+			// restore, so without this it would outlive the session.
+			if cli != nil {
+				if wrote, _ := cli.ClearHostStatus(scr); wrote {
+					_ = scr.Flush()
+				}
+			}
 			// The control menu can leave the screen's cursor state hidden.
 			// ExitAltScreen carries that state to the parent screen, and
 			// Terminal.Stop's Reset does not show a hidden cursor.
@@ -1032,7 +1047,7 @@ func runClient(cfg config.Config, bindings []keys.Binding, conn net.Conn, server
 		width, height = 80, 24
 	}
 
-	cli := client.NewClient(cConn, width, height, cfg.PrefixLabel)
+	cli = client.NewClient(cConn, width, height, cfg.PrefixLabel)
 	cli.SetPanStep(cfg.PanStep)
 	cli.SetWidthPresets(cfg.WidthPresets)
 	cli.SetTheme(client.NewTheme(cfg.Theme, nil))
@@ -1040,6 +1055,7 @@ func runClient(cfg config.Config, bindings []keys.Binding, conn net.Conn, server
 	cli.SetBindings(bindings)
 	cli.SetDetachable(true)
 	cli.SetNotifications(cfg.Notifications)
+	cli.SetHostStatus(cfg.HostStatus)
 	rt := &router{prefix: cfg.Prefix, detachable: true, bindings: bindings}
 
 	cli.Attach(ctx)
@@ -1342,6 +1358,13 @@ func runClient(cfg config.Config, bindings []keys.Binding, conn net.Conn, server
 			if !stopped.Load() {
 				if cli.Draw(scr) {
 					present(scr)
+				}
+				// After the frame, never inside it: present has just
+				// flushed, so the OSC lands between frames.
+				if wrote, err := cli.SyncHostStatus(scr); err != nil {
+					slog.Debug("host status write failed", "err", err)
+				} else if wrote {
+					_ = scr.Flush()
 				}
 			}
 			screenLock.Unlock()
