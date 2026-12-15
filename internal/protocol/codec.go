@@ -270,6 +270,21 @@ func MarshalServer(msg any) ([]byte, error) {
 				snap.PaneTitles[int32(id)] = validUTF8(title)
 			}
 		}
+		if m.PaneActivities != nil {
+			snap.PaneActivities = make(map[int32]*wirepb.PaneActivity, len(m.PaneActivities))
+			for id, a := range m.PaneActivities {
+				snap.PaneActivities[int32(id)] = &wirepb.PaneActivity{
+					State:       wirepb.PaneStatus(a.State),
+					Kind:        validUTF8(a.Kind),
+					App:         validUTF8(a.App),
+					Title:       validUTF8(a.Title),
+					Msg:         validUTF8(a.Msg),
+					Progress:    int32(a.Progress),
+					HasProgress: a.HasProgress,
+					Children:    int32(a.Children),
+				}
+			}
+		}
 		env.Msg = &wirepb.ServerMessage_LayoutSnapshot{LayoutSnapshot: snap}
 	case MsgPaneCreated:
 		env.Msg = &wirepb.ServerMessage_PaneCreated{PaneCreated: &wirepb.MsgPaneCreated{PaneId: int32(m.PaneID)}}
@@ -494,6 +509,21 @@ func UnmarshalServer(data []byte) (any, error) {
 			snap.PaneTitles = make(map[int]string, len(src.PaneTitles))
 			for id, title := range src.PaneTitles {
 				snap.PaneTitles[int(id)] = title
+			}
+		}
+		if src.PaneActivities != nil {
+			snap.PaneActivities = make(map[int]PaneActivity, len(src.PaneActivities))
+			for id, a := range src.PaneActivities {
+				snap.PaneActivities[int(id)] = PaneActivity{
+					State:       PaneStatus(a.State),
+					Kind:        a.Kind,
+					App:         a.App,
+					Title:       a.Title,
+					Msg:         a.Msg,
+					Progress:    int(a.Progress),
+					HasProgress: a.HasProgress,
+					Children:    int(a.Children),
+				}
 			}
 		}
 		return snap, nil

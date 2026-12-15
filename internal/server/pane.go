@@ -453,6 +453,17 @@ func (p *Pane) CustomTitle() (title string, ok bool) {
 // Title reports the pane's terminal title. If a custom title has been set by the user,
 // it returns the custom title. Otherwise, it reports the child's terminal title,
 // or "" if never set.
+// ProgramStatus reports the pane's most urgent OSC 7501 record.
+func (p *Pane) ProgramStatus() protocol.PaneActivity {
+	type programStatuser interface {
+		ProgramStatus() protocol.PaneActivity
+	}
+	if g, ok := p.grid.(programStatuser); ok {
+		return g.ProgramStatus()
+	}
+	return protocol.PaneActivity{}
+}
+
 func (p *Pane) Title() string {
 	p.titleMu.RLock()
 	if p.hasCustomTitle {

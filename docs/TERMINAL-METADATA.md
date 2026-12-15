@@ -26,7 +26,7 @@ pane metadata, which is broadcast to clients to drive layout chrome and card sli
 
 ## 2. Supported Protocols & Mappings
 
-Wideboi supports three classes of terminal metadata:
+Wideboi supports four classes of terminal metadata:
 
 ### A. Terminal & Window Titles (OSC 0, 1, 2)
 
@@ -74,6 +74,26 @@ Wideboi supports three classes of terminal metadata:
   - State `2` &rarr; `StatusFailed` (`✗`)
   - State `4` &rarr; `StatusNeedsInput` (`!`)
 
+### D. Program Status (OSC 7501)
+
+- **Origin**: Program Status Protocol, adopted by iTerm2 3.7.10 rich tabs.
+- **Formats**: `ESC ] 7501 ; <key=value>[:<key=value>...] ST`
+  - `state`: `idle`, `working`, `done`, `blocked`, `error`, or `clear`.
+  - Optional `id` (record path), `app`, `kind` (`permission`, `question`,
+    `auth`), `title`, `msg` (base64 UTF-8), and `progress` (0-100).
+- **Mapping to `PaneStatus`**: `working` &rarr; `Working`, `blocked` &rarr;
+  `NeedsInput`, `done` &rarr; `Done`, `error` &rarr; `Failed`, `idle` &rarr;
+  `Idle`. The most urgent record wins.
+- **Presentation**: the pane header shows the most urgent record's `msg` (or
+  `title` when no OSC 0/2 title is set), its `progress`, and a child-record
+  count. The focused pane's status bar repeats the message and progress. A
+  7501 `title` is a secondary label; it does not replace the terminal title.
+- **Lifetime**: `idle`, `working`, and `blocked` records drop at the shell
+  prompt or command end; `done` and `error` survive until new work starts.
+- **Wire**: `protocol.PaneActivity` in `MsgLayoutSnapshot.PaneActivities`
+  (protocol version 32).
+
+
 ---
 
 ## 3. Status State Machine & Precedence
@@ -119,8 +139,8 @@ authoritative mode (`sawAuthoritativeStatus = true`).
 Status and title changes are edge-triggered:
 - `broadcastLayoutIfStatusChanged` checks whether the current status glyphs or
   titles differ from the last broadcast.
-- The snapshot (`protocol.MsgLayoutSnapshot`) sends `PaneStatuses` and `PaneTitles`
-  across the client/server seam to attached clients.
+- The snapshot (`protocol.MsgLayoutSnapshot`) sends `PaneStatuses`, `PaneTitles`,
+  and `PaneActivities` across the client/server seam to attached clients.
 
 ---
 

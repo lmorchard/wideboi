@@ -53,6 +53,49 @@ func TestOSC7501StatesDrivePaneStatus(t *testing.T) {
 	}
 }
 
+func TestOSC7501RetainsDetail(t *testing.T) {
+	g := NewVT(20, 5)
+	defer g.Close()
+	title := base64.StdEncoding.EncodeToString([]byte("Deploy"))
+	msg := base64.StdEncoding.EncodeToString([]byte("Waiting for approval"))
+	writeOSC7501(t, g, "state=blocked:id=deploy:kind=permission:app=terraform:title="+title+":msg="+msg+":progress=42")
+	writeOSC7501(t, g, "state=done:id=deploy/us")
+	a := g.(*vtGrid).ProgramStatus()
+	if a.State != protocol.StatusNeedsInput || a.Kind != "permission" || a.App != "terraform" {
+		t.Errorf("state/kind/app = %v/%q/%q", a.State, a.Kind, a.App)
+	}
+	if a.Title != "Deploy" || a.Msg != "Waiting for approval" || !a.HasProgress || a.Progress != 42 {
+		t.Errorf("detail = %+v", a)
+	}
+	if a.Children != 1 {
+		t.Errorf("children = %d, want 1", a.Children)
+	}
+}
+
+func TestOSC7501RootChildrenAndDepthTieBreak(t *testing.T) {
+	g := NewVT(20, 5)
+	defer g.Close()
+	writeOSC7501(t, g, "state=working")
+	writeOSC7501(t, g, "state=done:id=build")
+	a := g.(*vtGrid).ProgramStatus()
+	if a.State != protocol.StatusWorking {
+		t.Fatalf("state = %v, want working (the root outranks done)", a.State)
+	}
+	if a.Children != 1 {
+		t.Fatalf("root children = %d, want 1", a.Children)
+	}
+
+	g2 := NewVT(20, 5)
+	defer g2.Close()
+	childMsg := base64.StdEncoding.EncodeToString([]byte("child"))
+	rootMsg := base64.StdEncoding.EncodeToString([]byte("root"))
+	writeOSC7501(t, g2, "state=working:id=build:msg="+childMsg)
+	writeOSC7501(t, g2, "state=working:msg="+rootMsg)
+	if got := g2.(*vtGrid).ProgramStatus().Msg; got != "child" {
+		t.Fatalf("tie-break message = %q, want the deeper child", got)
+	}
+}
+
 func TestOSC7501AcceptsSTTerminator(t *testing.T) {
 	g := NewVT(20, 5)
 	defer g.Close()

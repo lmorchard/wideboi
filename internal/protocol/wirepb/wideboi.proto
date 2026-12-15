@@ -140,6 +140,19 @@ message MsgLayoutSnapshot {
   map<int32, string> pane_titles = 3;
   string session_cwd = 4;
   int32 attached_clients = 5;
+  map<int32, PaneActivity> pane_activities = 6;
+}
+
+// PaneActivity is the most urgent OSC 7501 program-status record on a pane.
+message PaneActivity {
+  PaneStatus state = 1;
+  string kind = 2;
+  string app = 3;
+  string title = 4;
+  string msg = 5;
+  int32 progress = 6;
+  bool has_progress = 7;
+  int32 children = 8;
 }
 
 message MsgPaneCreated {

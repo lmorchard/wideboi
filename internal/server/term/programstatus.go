@@ -2,6 +2,7 @@ package term
 
 import (
 	"encoding/base64"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -54,8 +55,14 @@ const (
 )
 
 type osc7501Record struct {
-	state   osc7501State
-	updated uint64
+	state       osc7501State
+	updated     uint64
+	kind        string
+	app         string
+	title       string
+	msg         string
+	progress    int
+	hasProgress bool
 }
 
 // The pinned emulator handles RIS (full reset) in its own fullReset, with
@@ -97,18 +104,40 @@ func (g *vtGrid) handleOSC7501(data []byte) bool {
 	if !ok {
 		return true
 	}
-	if v, present := pairs["msg"]; present {
-		if _, ok := decodeOSC7501Text(v, maxOSC7501MsgEncoded, maxOSC7501MsgDecoded); !ok {
+	detail := osc7501Record{state: state}
+	if v, present := pairs["app"]; present {
+		detail.app = v
+	}
+	if v, present := pairs["kind"]; present {
+		if !validOSC7501Kind(v) {
 			return true
 		}
+		detail.kind = v
+	}
+	if v, present := pairs["msg"]; present {
+		text, ok := decodeOSC7501Text(v, maxOSC7501MsgEncoded, maxOSC7501MsgDecoded)
+		if !ok {
+			return true
+		}
+		detail.msg = text
 	}
 	if v, present := pairs["title"]; present {
-		if _, ok := decodeOSC7501Text(v, maxOSC7501TitleEnc, maxOSC7501TitleDecoded); !ok {
+		text, ok := decodeOSC7501Text(v, maxOSC7501TitleEnc, maxOSC7501TitleDecoded)
+		if !ok {
 			return true
 		}
+		detail.title = text
+	}
+	if v, present := pairs["progress"]; present {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 0 || n > 100 {
+			return true
+		}
+		detail.progress = n
+		detail.hasProgress = true
 	}
 
-	g.applyOSC7501(id, state)
+	g.applyOSC7501(id, detail)
 	return true
 }
 
@@ -190,6 +219,15 @@ func validOSC7501Value(value string) bool {
 		}
 	}
 	return true
+}
+
+func validOSC7501Kind(kind string) bool {
+	switch kind {
+	case "permission", "question", "auth":
+		return true
+	default:
+		return false
+	}
 }
 
 func parseOSC7501State(value string) (osc7501State, bool) {
@@ -276,7 +314,8 @@ func decodeOSC7501Text(value string, encodedLimit, decodedLimit int) (string, bo
 // applyOSC7501 updates the addressed record and publishes the new
 // aggregate. A clear removes the record and every record beneath it; with
 // no id it removes every record.
-func (g *vtGrid) applyOSC7501(id string, state osc7501State) {
+func (g *vtGrid) applyOSC7501(id string, detail osc7501Record) {
+	state := detail.state
 	g.programStatusMu.Lock()
 	if g.programStatusRecords == nil {
 		g.programStatusRecords = make(map[string]osc7501Record)
@@ -299,7 +338,8 @@ func (g *vtGrid) applyOSC7501(id string, state osc7501State) {
 			}
 		}
 		g.programStatusSeq++
-		g.programStatusRecords[id] = osc7501Record{state: state, updated: g.programStatusSeq}
+		detail.updated = g.programStatusSeq
+		g.programStatusRecords[id] = detail
 	}
 	st, ok := g.osc7501AggregateLocked()
 	g.programStatusMu.Unlock()
@@ -340,17 +380,63 @@ func (g *vtGrid) osc7501Aggregate() (protocol.PaneStatus, bool) {
 }
 
 func (g *vtGrid) osc7501AggregateLocked() (protocol.PaneStatus, bool) {
-	var best osc7501State
-	found := false
-	for _, record := range g.programStatusRecords {
-		if !found || osc7501Priority(record.state) > osc7501Priority(best) {
-			best, found = record.state, true
-		}
-	}
+	_, record, found := g.bestOSC7501Locked()
 	if !found {
 		return protocol.StatusIdle, false
 	}
-	return osc7501PaneStatus(best), true
+	return osc7501PaneStatus(record.state), true
+}
+
+// ProgramStatus returns the most urgent record with its presentation
+// detail, plus how many child records sit beneath it.
+func (g *vtGrid) ProgramStatus() protocol.PaneActivity {
+	g.programStatusMu.Lock()
+	defer g.programStatusMu.Unlock()
+	id, record, found := g.bestOSC7501Locked()
+	if !found {
+		return protocol.PaneActivity{}
+	}
+	children := 0
+	prefix := id + "/"
+	for key := range g.programStatusRecords {
+		if (id == "" && key != "") || (id != "" && strings.HasPrefix(key, prefix)) {
+			children++
+		}
+	}
+	return protocol.PaneActivity{
+		State:       osc7501PaneStatus(record.state),
+		Kind:        record.kind,
+		App:         record.app,
+		Title:       record.title,
+		Msg:         record.msg,
+		Progress:    record.progress,
+		HasProgress: record.hasProgress,
+		Children:    children,
+	}
+}
+
+func osc7501Depth(id string) int {
+	if id == "" {
+		return 0
+	}
+	return strings.Count(id, "/") + 1
+}
+
+func (g *vtGrid) bestOSC7501Locked() (string, osc7501Record, bool) {
+	var bestID string
+	var best osc7501Record
+	found := false
+	for id, record := range g.programStatusRecords {
+		prio := osc7501Priority(record.state)
+		bestPrio := osc7501Priority(best.state)
+		depth := osc7501Depth(id)
+		bestDepth := osc7501Depth(bestID)
+		if !found || prio > bestPrio ||
+			(prio == bestPrio && (depth > bestDepth || (depth == bestDepth && record.updated > best.updated))) {
+			bestID, best, found = id, record, true
+		}
+	}
+	return bestID, best, found
 }
 
 // dropTransientOSC7501 removes idle, working, and blocked records. The
