@@ -91,6 +91,7 @@ type Pane struct {
 	explicitStatusMu  sync.RWMutex
 	explicitStatus    protocol.PaneStatus
 	hasExplicitStatus bool
+	explicitStatusAt  time.Time
 
 	tapMu      sync.RWMutex
 	taps       map[uint64]chan []byte
@@ -481,10 +482,19 @@ func (p *Pane) CWD() string { return p.grid.CWD() }
 // UserVars reports the pane's agent metadata set via OSC 1337.
 func (p *Pane) UserVars() map[string]string { return p.grid.UserVars() }
 
+// explicitStatusMaxAge bounds how long an explicit status outranks the live
+// screen. A hook writer refreshes the override on every lifecycle event, so a
+// live agent keeps it fresh. Past the bound the override is a statement about
+// the past, and only a screen that still agrees with it can uphold the claim;
+// otherwise the pane reports what its screen says. This is one exception, not
+// a precedence table: exit status still outranks everything, and no other
+// source exists yet (see issue #418).
+const explicitStatusMaxAge = 2 * time.Minute
+
 // Status reports the current agent status of the pane. A kept pane whose
 // process has exited reports done or failed by its exit code, whatever
-// its output last said. An explicit status set via set-pane-status overrides
-// PTY output heuristics.
+// its output last said. A recent explicit status set via set-pane-status
+// overrides PTY output heuristics; a stale one yields to the screen.
 func (p *Pane) Status() protocol.PaneStatus {
 	if code, exited := p.ExitStatus(); exited {
 		if code == 0 {
@@ -493,13 +503,20 @@ func (p *Pane) Status() protocol.PaneStatus {
 		return protocol.StatusFailed
 	}
 	p.explicitStatusMu.RLock()
-	if p.hasExplicitStatus {
-		st := p.explicitStatus
-		p.explicitStatusMu.RUnlock()
-		return st
-	}
+	explicit := p.explicitStatus
+	hasExplicit := p.hasExplicitStatus
+	explicitAt := p.explicitStatusAt
 	p.explicitStatusMu.RUnlock()
-	return p.grid.Status()
+
+	if hasExplicit && time.Since(explicitAt) < explicitStatusMaxAge {
+		return explicit
+	}
+
+	screen := p.grid.Status()
+	if hasExplicit && screen == explicit {
+		return explicit
+	}
+	return screen
 }
 
 // SetExplicitStatus sets an authoritative agent status override on the pane,
@@ -508,6 +525,7 @@ func (p *Pane) SetExplicitStatus(st protocol.PaneStatus) {
 	p.explicitStatusMu.Lock()
 	p.explicitStatus = st
 	p.hasExplicitStatus = true
+	p.explicitStatusAt = time.Now()
 	p.explicitStatusMu.Unlock()
 }
 
@@ -516,6 +534,7 @@ func (p *Pane) SetExplicitStatus(st protocol.PaneStatus) {
 func (p *Pane) ClearExplicitStatus() {
 	p.explicitStatusMu.Lock()
 	p.hasExplicitStatus = false
+	p.explicitStatusAt = time.Time{}
 	p.explicitStatusMu.Unlock()
 }
 

@@ -201,8 +201,11 @@ wideboi set-pane-status clear              # removes explicit override (resumes 
 wideboi set-pane-status working "$PANE_ID" # targets an explicit pane ID
 ```
 
-Explicit status takes precedence over PTY write heuristics. Use this in agent lifecycle
-hooks or scripts for 100% deterministic status tracking.
+A recent explicit status takes precedence over PTY write heuristics. It is trusted
+for two minutes; past that, a screen that contradicts it wins, so a status whose
+clearing event never fired cannot latch a pane forever. Refresh the status on each
+lifecycle event and the override stays authoritative. A kept pane's exit status
+always outranks both.
 
 #### Recommended Claude Code Hooks (`~/.claude/settings.json`)
 
