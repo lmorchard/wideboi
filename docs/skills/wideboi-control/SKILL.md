@@ -89,6 +89,23 @@ wideboi send "$PANE_ID" $'\x1b'              # Escape
 - **Control keys** are just bytes. Use bash's `$'\xNN'` quoting: Ctrl-<letter>
   is the letter's position in the alphabet (Ctrl-C = `\x03`).
 - Sending to a kept pane whose process has exited is an error.
+- **Verified answers:** pass the screen hash you read to `--expect-screen-hash`.
+  The send is refused, and no keys are written, if the pane's screen changed
+  since. Read `pane_screen_hashes` from `status --json` (or `screen_hash` from
+  a dump-pane response) before deciding what to send:
+
+  ```bash
+  H=$(wideboi status --json | jq -r '.pane_screen_hashes["3"]')
+  wideboi send 3 "1" --expect-screen-hash "$H" --json
+  ```
+
+  The refusal carries the current hash and the pane's last lines in its error
+  (or as `screen_hash` and `tail` in `--json` output), so the caller can re-read
+  and decide again. `--json` also reports `changed`: whether the screen moved
+  during the half-second the server waits after writing the keys. `changed:
+  false` means the keys did nothing, which a bare Enter on an unaccepted
+  suggestion does. Without `--expect-screen-hash` the send is unverified and
+  `changed` is not settled.
 
 ### `dump-pane`: inspect screen and scrollback (alias: `capture`)
 

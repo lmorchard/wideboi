@@ -55,7 +55,7 @@ func MarshalClient(msg any) ([]byte, error) {
 	case MsgSplitRequest:
 		env.Msg = &wirepb.ClientMessage_SplitRequest{SplitRequest: &wirepb.MsgSplitRequest{Command: validUTF8(m.Command), Cwd: validUTF8(m.Cwd), AfterPaneId: int32(m.AfterPaneID), Keep: m.Keep, Label: validUTF8(m.Label)}}
 	case MsgSendInputRequest:
-		env.Msg = &wirepb.ClientMessage_SendInputRequest{SendInputRequest: &wirepb.MsgSendInputRequest{PaneId: int32(m.PaneID), Data: m.Data}}
+		env.Msg = &wirepb.ClientMessage_SendInputRequest{SendInputRequest: &wirepb.MsgSendInputRequest{PaneId: int32(m.PaneID), Data: m.Data, ExpectScreenHash: validUTF8(m.ExpectScreenHash)}}
 	case MsgCaptureRequest:
 		env.Msg = &wirepb.ClientMessage_CaptureRequest{CaptureRequest: &wirepb.MsgCaptureRequest{PaneId: int32(m.PaneID), Scrollback: m.Scrollback, Lines: int32(m.Lines)}}
 	case MsgClosePaneRequest:
@@ -187,7 +187,7 @@ func UnmarshalClient(data []byte) (any, error) {
 	case *wirepb.ClientMessage_SplitRequest:
 		return MsgSplitRequest{Command: m.SplitRequest.Command, Cwd: m.SplitRequest.Cwd, AfterPaneID: int(m.SplitRequest.AfterPaneId), Keep: m.SplitRequest.Keep, Label: m.SplitRequest.Label}, nil
 	case *wirepb.ClientMessage_SendInputRequest:
-		return MsgSendInputRequest{PaneID: int(m.SendInputRequest.PaneId), Data: m.SendInputRequest.Data}, nil
+		return MsgSendInputRequest{PaneID: int(m.SendInputRequest.PaneId), Data: m.SendInputRequest.Data, ExpectScreenHash: m.SendInputRequest.ExpectScreenHash}, nil
 	case *wirepb.ClientMessage_CaptureRequest:
 		return MsgCaptureRequest{PaneID: int(m.CaptureRequest.PaneId), Scrollback: m.CaptureRequest.Scrollback, Lines: int(m.CaptureRequest.Lines)}, nil
 	case *wirepb.ClientMessage_ClosePaneRequest:
@@ -280,6 +280,12 @@ func MarshalServer(msg any) ([]byte, error) {
 			snap.PaneTitles = make(map[int32]string, len(m.PaneTitles))
 			for id, title := range m.PaneTitles {
 				snap.PaneTitles[int32(id)] = validUTF8(title)
+			}
+		}
+		if m.PaneScreenHashes != nil {
+			snap.PaneScreenHashes = make(map[int32]string, len(m.PaneScreenHashes))
+			for id, hash := range m.PaneScreenHashes {
+				snap.PaneScreenHashes[int32(id)] = validUTF8(hash)
 			}
 		}
 		if m.PaneActivities != nil {
@@ -381,7 +387,7 @@ func MarshalServer(msg any) ([]byte, error) {
 	case MsgSplitResponse:
 		env.Msg = &wirepb.ServerMessage_SplitResponse{SplitResponse: &wirepb.MsgSplitResponse{PaneId: int32(m.PaneID), Error: validUTF8(m.Error)}}
 	case MsgSendInputResponse:
-		env.Msg = &wirepb.ServerMessage_SendInputResponse{SendInputResponse: &wirepb.MsgSendInputResponse{PaneId: int32(m.PaneID), Error: validUTF8(m.Error)}}
+		env.Msg = &wirepb.ServerMessage_SendInputResponse{SendInputResponse: &wirepb.MsgSendInputResponse{PaneId: int32(m.PaneID), Error: validUTF8(m.Error), ScreenHash: validUTF8(m.ScreenHash), Changed: m.Changed, Tail: validUTF8(m.Tail)}}
 	case MsgCaptureResponse:
 		env.Msg = &wirepb.ServerMessage_CaptureResponse{CaptureResponse: &wirepb.MsgCaptureResponse{PaneId: int32(m.PaneID), Text: validUTF8(m.Text), Error: validUTF8(m.Error)}}
 	case MsgClosePaneResponse:
@@ -402,6 +408,7 @@ func MarshalServer(msg any) ([]byte, error) {
 				TotalLines: int32(m.TotalLines),
 				Offset:     int32(m.Offset),
 				Lines:      int32(m.Lines),
+				ScreenHash: validUTF8(m.ScreenHash),
 			},
 		}
 	case MsgPipePaneResponse:
@@ -534,6 +541,12 @@ func UnmarshalServer(data []byte) (any, error) {
 				snap.PaneTitles[int(id)] = title
 			}
 		}
+		if src.PaneScreenHashes != nil {
+			snap.PaneScreenHashes = make(map[int]string, len(src.PaneScreenHashes))
+			for id, hash := range src.PaneScreenHashes {
+				snap.PaneScreenHashes[int(id)] = hash
+			}
+		}
 		if src.PaneActivities != nil {
 			snap.PaneActivities = make(map[int]PaneActivity, len(src.PaneActivities))
 			for id, a := range src.PaneActivities {
@@ -636,7 +649,13 @@ func UnmarshalServer(data []byte) (any, error) {
 	case *wirepb.ServerMessage_SplitResponse:
 		return MsgSplitResponse{PaneID: int(m.SplitResponse.PaneId), Error: m.SplitResponse.Error}, nil
 	case *wirepb.ServerMessage_SendInputResponse:
-		return MsgSendInputResponse{PaneID: int(m.SendInputResponse.PaneId), Error: m.SendInputResponse.Error}, nil
+		return MsgSendInputResponse{
+			PaneID:     int(m.SendInputResponse.PaneId),
+			Error:      m.SendInputResponse.Error,
+			ScreenHash: m.SendInputResponse.ScreenHash,
+			Changed:    m.SendInputResponse.Changed,
+			Tail:       m.SendInputResponse.Tail,
+		}, nil
 	case *wirepb.ServerMessage_CaptureResponse:
 		return MsgCaptureResponse{PaneID: int(m.CaptureResponse.PaneId), Text: m.CaptureResponse.Text, Error: m.CaptureResponse.Error}, nil
 	case *wirepb.ServerMessage_ClosePaneResponse:
@@ -687,6 +706,7 @@ func UnmarshalServer(data []byte) (any, error) {
 			TotalLines: int(m.DumpPaneResponse.TotalLines),
 			Offset:     int(m.DumpPaneResponse.Offset),
 			Lines:      int(m.DumpPaneResponse.Lines),
+			ScreenHash: m.DumpPaneResponse.ScreenHash,
 		}, nil
 	case *wirepb.ServerMessage_PipePaneResponse:
 		return MsgPipePaneResponse{

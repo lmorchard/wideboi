@@ -2,6 +2,8 @@
 package server
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"image"
@@ -500,6 +502,28 @@ func (p *Pane) Status() protocol.PaneStatus {
 	}
 	p.explicitStatusMu.RUnlock()
 	return p.grid.Status()
+}
+
+// ScreenHash returns a short stable digest of the pane's visible screen
+// text. The server computes it in both the read and the send paths, so a
+// caller never has to reproduce the serialization to compare.
+func (p *Pane) ScreenHash() string {
+	if p.grid == nil {
+		return ""
+	}
+	text, _ := p.grid.DumpText(false, 0, 0, 0, false)
+	sum := sha256.Sum256([]byte(text))
+	return hex.EncodeToString(sum[:8])
+}
+
+// ScreenTail returns the last lines of the pane's visible screen, for a
+// caller that needs to re-read after a refused send.
+func (p *Pane) ScreenTail(lines int) string {
+	if p.grid == nil {
+		return ""
+	}
+	text, _ := p.grid.DumpText(false, 0, 0, lines, false)
+	return text
 }
 
 // SetExplicitStatus sets an authoritative agent status override on the pane,

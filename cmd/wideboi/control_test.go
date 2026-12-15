@@ -77,14 +77,14 @@ func TestControlSubcommands(t *testing.T) {
 
 	// 2. Test send with trailing -e flag
 	var sendErr bytes.Buffer
-	err = runSend(cfg, []string{paneIDStr, "echo extra", "-e"}, &sendErr)
+	err = runSend(cfg, []string{paneIDStr, "echo extra", "-e"}, io.Discard, &sendErr)
 	if err != nil {
 		t.Fatalf("runSend failed: %v, stderr: %s", err, sendErr.String())
 	}
 
 	// 3. Test send to unknown pane
 	sendErr.Reset()
-	err = runSend(cfg, []string{"999", "echo extra"}, &sendErr)
+	err = runSend(cfg, []string{"999", "echo extra"}, io.Discard, &sendErr)
 	if err == nil {
 		t.Fatal("expected error sending to unknown pane 999, got nil")
 	}
@@ -178,7 +178,7 @@ func TestShellJoinRoundTrips(t *testing.T) {
 func TestSendRejectsExtraOperands(t *testing.T) {
 	cfg := config.Config{Socket: filepath.Join(t.TempDir(), "none.sock")}
 	var stderr bytes.Buffer
-	err := runSend(cfg, []string{"1", "echo", "one", "two"}, &stderr)
+	err := runSend(cfg, []string{"1", "echo", "one", "two"}, io.Discard, &stderr)
 	if err == nil || !strings.Contains(err.Error(), "quote") {
 		t.Fatalf("runSend with extra operands: err = %v, want a usage error mentioning quoting", err)
 	}
@@ -498,7 +498,7 @@ func TestWaitOutputAndStatusCLI(t *testing.T) {
 	paneIDStr := fmt.Sprintf("%d", paneID)
 
 	// Send echo command into pane
-	if err := runSend(cfg, []string{paneIDStr, "echo 'cli-output-check'\n"}, &stderr); err != nil {
+	if err := runSend(cfg, []string{paneIDStr, "echo 'cli-output-check'\n"}, io.Discard, &stderr); err != nil {
 		t.Fatalf("runSend failed: %v, stderr: %s", err, stderr.String())
 	}
 

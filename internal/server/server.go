@@ -1256,8 +1256,22 @@ func (s *Server) layoutSnapshotLocked() protocol.MsgLayoutSnapshot {
 func (s *Server) sendLayoutTo(ctx context.Context, tp transport.Transport) {
 	s.mu.Lock()
 	snapshot := s.layoutSnapshotLocked()
+	// Screen hashes ride only on the answer to a status query. The frame
+	// ticker must not hash every pane every tick, so broadcasts leave the
+	// map nil.
+	snapshot.PaneScreenHashes = s.paneScreenHashesLocked()
 	s.mu.Unlock()
 	tp.SendServer(ctx, snapshot)
+}
+
+// paneScreenHashesLocked digests each pane's visible screen for a status
+// answer. s.mu must be held.
+func (s *Server) paneScreenHashesLocked() map[int]string {
+	out := make(map[int]string, len(s.panes))
+	for id, p := range s.panes {
+		out[id] = p.ScreenHash()
+	}
+	return out
 }
 
 func (s *Server) broadcastLayout(ctx context.Context) {

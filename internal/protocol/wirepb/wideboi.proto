@@ -141,6 +141,9 @@ message MsgLayoutSnapshot {
   string session_cwd = 4;
   int32 attached_clients = 5;
   map<int32, PaneActivity> pane_activities = 6;
+  // Screen digests, sent only to a status request rather than on every
+  // broadcast, so the frame ticker does not hash every pane every tick.
+  map<int32, string> pane_screen_hashes = 7;
 }
 
 // PaneActivity is the most urgent OSC 7501 program-status record on a pane.
@@ -423,6 +426,8 @@ message MsgDumpPaneResponse {
   int32 total_lines = 4;
   int32 offset = 5;
   int32 lines = 6;
+  // Digest of the pane's visible screen at the moment of the read.
+  string screen_hash = 7;
 }
 
 message MsgUpgradeRequest {
@@ -459,11 +464,22 @@ message MsgSplitResponse {
 message MsgSendInputRequest {
   int32 pane_id = 1;
   bytes data = 2;
+  // When set, refuse the send unless the pane's current screen hash
+  // matches. The caller formed its keys against that exact screen.
+  string expect_screen_hash = 3;
 }
 
 message MsgSendInputResponse {
   int32 pane_id = 1;
   string error = 2;
+  // The pane's screen hash when the server answered.
+  string screen_hash = 3;
+  // Whether the screen changed during the send's settle window. Only a
+  // send with expect_screen_hash reports a settled comparison.
+  bool changed = 4;
+  // On a hash mismatch: the last lines of the pane, so the caller can
+  // re-read and decide again.
+  string tail = 5;
 }
 
 message MsgCaptureRequest {
