@@ -47,4 +47,6 @@ package protocol
 // 30 adds MsgPaneClipboard and MsgShowClipboardRequest/Response for pane OSC 52 passthrough.
 // 31 adds PaneActivity to layout snapshots for OSC 7501 detail (#426).
 // 33 adds MsgSubscribe and MsgEvent for the external event stream (#407).
-const Version uint32 = 33
+// 34 adds screen hashes to status and dump-pane, plus expect_screen_hash,
+// changed, and tail on send, for verified answers (#419).
+const Version uint32 = 34

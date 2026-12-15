@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -125,6 +126,7 @@ func reorderFlags(args []string) []string {
 				arg == "-o" || arg == "-output" || arg == "--output" ||
 				arg == "-cwd" || arg == "--cwd" ||
 				arg == "-after" || arg == "--after" ||
+				arg == "-expect-screen-hash" || arg == "--expect-screen-hash" ||
 				arg == "-match" || arg == "--match" ||
 				arg == "-regex" || arg == "--regex" ||
 				arg == "-until" || arg == "--until" ||
@@ -226,15 +228,18 @@ func runSplit(cfg config.Config, globalArgs []string, args []string, stdout, std
 }
 
 // runSend sends input text to a pane.
-func runSend(cfg config.Config, args []string, stderr io.Writer) error {
+func runSend(cfg config.Config, args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("send", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 
-	var enter bool
+	var enter, jsonOut bool
+	var expectHash string
 	var session, socket string
 
 	fs.BoolVar(&enter, "enter", false, "append Enter (carriage return)")
 	fs.BoolVar(&enter, "e", false, "append Enter (carriage return)")
+	fs.StringVar(&expectHash, "expect-screen-hash", "", "refuse unless the pane's current screen hash matches")
+	fs.BoolVar(&jsonOut, "json", false, "print the send result as JSON")
 	addTargetFlags(fs, &session, &socket)
 
 	if err := fs.Parse(reorderFlags(args)); err != nil {
@@ -261,15 +266,25 @@ func runSend(cfg config.Config, args []string, stderr io.Writer) error {
 	}
 
 	req := protocol.MsgSendInputRequest{
-		PaneID: paneID,
-		Data:   data,
+		PaneID:           paneID,
+		Data:             data,
+		ExpectScreenHash: expectHash,
 	}
 
 	resp, err := rpcQuery[protocol.MsgSendInputResponse](cfg, req, 5*time.Second)
 	if err != nil {
 		return err
 	}
+	if jsonOut {
+		enc := json.NewEncoder(stdout)
+		if encErr := enc.Encode(resp); encErr != nil {
+			return encErr
+		}
+	}
 	if resp.Error != "" {
+		if !jsonOut && resp.Tail != "" {
+			fmt.Fprintf(stderr, "pane tail:\n%s\n", resp.Tail)
+		}
 		return errors.New(resp.Error)
 	}
 

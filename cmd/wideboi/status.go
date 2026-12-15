@@ -19,13 +19,16 @@ import (
 )
 
 type statusOutput struct {
-	Columns      []protocol.ColumnData                 `json:"columns"`
-	PaneStatuses map[int]protocol.PaneStatus           `json:"pane_statuses"`
-	PaneTitles   map[int]string                        `json:"pane_titles"`
-	PaneMetadata map[int]protocol.MsgPaneMetadata      `json:"pane_metadata"`
-	SessionCWD   string                                `json:"session_cwd"`
-	WebServer    *protocol.MsgWebServerControlResponse `json:"web_server,omitempty"`
-	Tails        map[int][]string                      `json:"tails,omitempty"`
+	Columns      []protocol.ColumnData       `json:"columns"`
+	PaneStatuses map[int]protocol.PaneStatus `json:"pane_statuses"`
+	PaneTitles   map[int]string              `json:"pane_titles"`
+	// PaneScreenHashes lets a caller make a later send conditional on the
+	// screen it read: pass one as send --expect-screen-hash.
+	PaneScreenHashes map[int]string                        `json:"pane_screen_hashes,omitempty"`
+	PaneMetadata     map[int]protocol.MsgPaneMetadata      `json:"pane_metadata"`
+	SessionCWD       string                                `json:"session_cwd"`
+	WebServer        *protocol.MsgWebServerControlResponse `json:"web_server,omitempty"`
+	Tails            map[int][]string                      `json:"tails,omitempty"`
 }
 
 // runStatus connects to the server and outputs the current layout snapshot.
@@ -156,13 +159,14 @@ func runStatusWithTail(cfg config.Config, jsonOut bool, tailLines int, w io.Writ
 
 	if jsonOut {
 		out := statusOutput{
-			Columns:      snap.Columns,
-			PaneStatuses: snap.PaneStatuses,
-			PaneTitles:   snap.PaneTitles,
-			PaneMetadata: metas,
-			SessionCWD:   snap.SessionCWD,
-			WebServer:    webStatus,
-			Tails:        tails,
+			Columns:          snap.Columns,
+			PaneStatuses:     snap.PaneStatuses,
+			PaneTitles:       snap.PaneTitles,
+			PaneScreenHashes: snap.PaneScreenHashes,
+			PaneMetadata:     metas,
+			SessionCWD:       snap.SessionCWD,
+			WebServer:        webStatus,
+			Tails:            tails,
 		}
 		enc := json.NewEncoder(w)
 		enc.SetIndent("", "  ")

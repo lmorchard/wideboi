@@ -417,6 +417,11 @@ type MsgLayoutSnapshot struct {
 	AttachedClients int
 	// PaneActivities is the most urgent OSC 7501 record on each pane.
 	PaneActivities map[int]PaneActivity
+	// PaneScreenHashes is a digest of each pane's visible screen, so a
+	// caller can make a send conditional on the screen it read. Snapshots
+	// are only built when something changed, so the cost is per change,
+	// not per frame tick.
+	PaneScreenHashes map[int]string
 }
 
 // PaneActivity is the most urgent OSC 7501 program-status record on a
@@ -565,12 +570,24 @@ type MsgSplitResponse struct {
 type MsgSendInputRequest struct {
 	PaneID int    `json:"pane_id"`
 	Data   []byte `json:"data"`
+	// ExpectScreenHash refuses the send unless the pane's current screen
+	// hash matches. The caller formed its keys against that exact screen.
+	ExpectScreenHash string `json:"expect_screen_hash,omitempty"`
 }
 
 // MsgSendInputResponse acknowledges MsgSendInputRequest or reports an error.
 type MsgSendInputResponse struct {
 	PaneID int    `json:"pane_id"`
 	Error  string `json:"error,omitempty"`
+	// ScreenHash is the pane's screen hash when the server answered.
+	ScreenHash string `json:"screen_hash,omitempty"`
+	// Changed reports whether the screen moved during the send's settle
+	// window. It is only settled when the request carried an expected
+	// hash; otherwise it compares immediately and says little.
+	Changed bool `json:"changed,omitempty"`
+	// Tail carries the last lines of the pane on a hash mismatch, so the
+	// caller can re-read and decide again.
+	Tail string `json:"tail,omitempty"`
 }
 
 // MsgCaptureRequest requests terminal text output from a specific pane.
@@ -630,6 +647,9 @@ type MsgDumpPaneResponse struct {
 	TotalLines int    `json:"total_lines"`
 	Offset     int    `json:"offset"`
 	Lines      int    `json:"lines"`
+	// ScreenHash is a digest of the visible screen at the moment of the
+	// read, so a caller can make a later send conditional on it.
+	ScreenHash string `json:"screen_hash,omitempty"`
 }
 
 // MsgPipePaneRequest requests a raw PTY byte stream tap of a pane.

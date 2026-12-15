@@ -1064,8 +1064,12 @@ type MsgLayoutSnapshot struct {
 	SessionCwd      string                  `protobuf:"bytes,4,opt,name=session_cwd,json=sessionCwd,proto3" json:"session_cwd,omitempty"`
 	AttachedClients int32                   `protobuf:"varint,5,opt,name=attached_clients,json=attachedClients,proto3" json:"attached_clients,omitempty"`
 	PaneActivities  map[int32]*PaneActivity `protobuf:"bytes,6,rep,name=pane_activities,json=paneActivities,proto3" json:"pane_activities,omitempty" protobuf_key:"varint,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// Digests of each pane's visible screen, so a caller can make a send
+	// conditional on the screen it read. Snapshots are built only when
+	// something changed, so the cost is per change, not per frame tick.
+	PaneScreenHashes map[int32]string `protobuf:"bytes,7,rep,name=pane_screen_hashes,json=paneScreenHashes,proto3" json:"pane_screen_hashes,omitempty" protobuf_key:"varint,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *MsgLayoutSnapshot) Reset() {
@@ -1136,6 +1140,13 @@ func (x *MsgLayoutSnapshot) GetAttachedClients() int32 {
 func (x *MsgLayoutSnapshot) GetPaneActivities() map[int32]*PaneActivity {
 	if x != nil {
 		return x.PaneActivities
+	}
+	return nil
+}
+
+func (x *MsgLayoutSnapshot) GetPaneScreenHashes() map[int32]string {
+	if x != nil {
+		return x.PaneScreenHashes
 	}
 	return nil
 }
@@ -4181,13 +4192,15 @@ func (x *MsgDumpPaneRequest) GetCountOnly() bool {
 }
 
 type MsgDumpPaneResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	PaneId        int32                  `protobuf:"varint,1,opt,name=pane_id,json=paneId,proto3" json:"pane_id,omitempty"`
-	Text          string                 `protobuf:"bytes,2,opt,name=text,proto3" json:"text,omitempty"`
-	Error         string                 `protobuf:"bytes,3,opt,name=error,proto3" json:"error,omitempty"`
-	TotalLines    int32                  `protobuf:"varint,4,opt,name=total_lines,json=totalLines,proto3" json:"total_lines,omitempty"`
-	Offset        int32                  `protobuf:"varint,5,opt,name=offset,proto3" json:"offset,omitempty"`
-	Lines         int32                  `protobuf:"varint,6,opt,name=lines,proto3" json:"lines,omitempty"`
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	PaneId     int32                  `protobuf:"varint,1,opt,name=pane_id,json=paneId,proto3" json:"pane_id,omitempty"`
+	Text       string                 `protobuf:"bytes,2,opt,name=text,proto3" json:"text,omitempty"`
+	Error      string                 `protobuf:"bytes,3,opt,name=error,proto3" json:"error,omitempty"`
+	TotalLines int32                  `protobuf:"varint,4,opt,name=total_lines,json=totalLines,proto3" json:"total_lines,omitempty"`
+	Offset     int32                  `protobuf:"varint,5,opt,name=offset,proto3" json:"offset,omitempty"`
+	Lines      int32                  `protobuf:"varint,6,opt,name=lines,proto3" json:"lines,omitempty"`
+	// Digest of the pane's visible screen at the moment of the read.
+	ScreenHash    string `protobuf:"bytes,7,opt,name=screen_hash,json=screenHash,proto3" json:"screen_hash,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4262,6 +4275,13 @@ func (x *MsgDumpPaneResponse) GetLines() int32 {
 		return x.Lines
 	}
 	return 0
+}
+
+func (x *MsgDumpPaneResponse) GetScreenHash() string {
+	if x != nil {
+		return x.ScreenHash
+	}
+	return ""
 }
 
 type MsgUpgradeRequest struct {
@@ -4585,11 +4605,14 @@ func (x *MsgSplitResponse) GetError() string {
 }
 
 type MsgSendInputRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	PaneId        int32                  `protobuf:"varint,1,opt,name=pane_id,json=paneId,proto3" json:"pane_id,omitempty"`
-	Data          []byte                 `protobuf:"bytes,2,opt,name=data,proto3" json:"data,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	PaneId int32                  `protobuf:"varint,1,opt,name=pane_id,json=paneId,proto3" json:"pane_id,omitempty"`
+	Data   []byte                 `protobuf:"bytes,2,opt,name=data,proto3" json:"data,omitempty"`
+	// When set, refuse the send unless the pane's current screen hash
+	// matches. The caller formed its keys against that exact screen.
+	ExpectScreenHash string `protobuf:"bytes,3,opt,name=expect_screen_hash,json=expectScreenHash,proto3" json:"expect_screen_hash,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *MsgSendInputRequest) Reset() {
@@ -4636,10 +4659,25 @@ func (x *MsgSendInputRequest) GetData() []byte {
 	return nil
 }
 
+func (x *MsgSendInputRequest) GetExpectScreenHash() string {
+	if x != nil {
+		return x.ExpectScreenHash
+	}
+	return ""
+}
+
 type MsgSendInputResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	PaneId        int32                  `protobuf:"varint,1,opt,name=pane_id,json=paneId,proto3" json:"pane_id,omitempty"`
-	Error         string                 `protobuf:"bytes,2,opt,name=error,proto3" json:"error,omitempty"`
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	PaneId int32                  `protobuf:"varint,1,opt,name=pane_id,json=paneId,proto3" json:"pane_id,omitempty"`
+	Error  string                 `protobuf:"bytes,2,opt,name=error,proto3" json:"error,omitempty"`
+	// The pane's screen hash when the server answered.
+	ScreenHash string `protobuf:"bytes,3,opt,name=screen_hash,json=screenHash,proto3" json:"screen_hash,omitempty"`
+	// Whether the screen changed during the send's settle window. Only a
+	// send with expect_screen_hash reports a settled comparison.
+	Changed bool `protobuf:"varint,4,opt,name=changed,proto3" json:"changed,omitempty"`
+	// On a hash mismatch: the last lines of the pane, so the caller can
+	// re-read and decide again.
+	Tail          string `protobuf:"bytes,5,opt,name=tail,proto3" json:"tail,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4684,6 +4722,27 @@ func (x *MsgSendInputResponse) GetPaneId() int32 {
 func (x *MsgSendInputResponse) GetError() string {
 	if x != nil {
 		return x.Error
+	}
+	return ""
+}
+
+func (x *MsgSendInputResponse) GetScreenHash() string {
+	if x != nil {
+		return x.ScreenHash
+	}
+	return ""
+}
+
+func (x *MsgSendInputResponse) GetChanged() bool {
+	if x != nil {
+		return x.Changed
+	}
+	return false
+}
+
+func (x *MsgSendInputResponse) GetTail() string {
+	if x != nil {
+		return x.Tail
 	}
 	return ""
 }
@@ -6043,7 +6102,7 @@ const file_internal_protocol_wirepb_wideboi_proto_rawDesc = "" +
 	"\x05width\x18\x02 \x01(\x05R\x05width\x12\x16\n" +
 	"\x06height\x18\x03 \x01(\x05R\x06height\x12\x16\n" +
 	"\x06pinned\x18\x04 \x01(\bR\x06pinned\x12\x1c\n" +
-	"\tcollapsed\x18\x05 \x01(\bR\tcollapsed\"\xac\x05\n" +
+	"\tcollapsed\x18\x05 \x01(\bR\tcollapsed\"\xda\x06\n" +
 	"\x11MsgLayoutSnapshot\x126\n" +
 	"\acolumns\x18\x01 \x03(\v2\x1c.wideboi.protocol.ColumnDataR\acolumns\x12Z\n" +
 	"\rpane_statuses\x18\x02 \x03(\v25.wideboi.protocol.MsgLayoutSnapshot.PaneStatusesEntryR\fpaneStatuses\x12T\n" +
@@ -6052,7 +6111,8 @@ const file_internal_protocol_wirepb_wideboi_proto_rawDesc = "" +
 	"\vsession_cwd\x18\x04 \x01(\tR\n" +
 	"sessionCwd\x12)\n" +
 	"\x10attached_clients\x18\x05 \x01(\x05R\x0fattachedClients\x12`\n" +
-	"\x0fpane_activities\x18\x06 \x03(\v27.wideboi.protocol.MsgLayoutSnapshot.PaneActivitiesEntryR\x0epaneActivities\x1a]\n" +
+	"\x0fpane_activities\x18\x06 \x03(\v27.wideboi.protocol.MsgLayoutSnapshot.PaneActivitiesEntryR\x0epaneActivities\x12g\n" +
+	"\x12pane_screen_hashes\x18\a \x03(\v29.wideboi.protocol.MsgLayoutSnapshot.PaneScreenHashesEntryR\x10paneScreenHashes\x1a]\n" +
 	"\x11PaneStatusesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\x05R\x03key\x122\n" +
 	"\x05value\x18\x02 \x01(\x0e2\x1c.wideboi.protocol.PaneStatusR\x05value:\x028\x01\x1a=\n" +
@@ -6061,7 +6121,10 @@ const file_internal_protocol_wirepb_wideboi_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1aa\n" +
 	"\x13PaneActivitiesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\x05R\x03key\x124\n" +
-	"\x05value\x18\x02 \x01(\v2\x1e.wideboi.protocol.PaneActivityR\x05value:\x028\x01\"\xeb\x01\n" +
+	"\x05value\x18\x02 \x01(\v2\x1e.wideboi.protocol.PaneActivityR\x05value:\x028\x01\x1aC\n" +
+	"\x15PaneScreenHashesEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\x05R\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xeb\x01\n" +
 	"\fPaneActivity\x122\n" +
 	"\x05state\x18\x01 \x01(\x0e2\x1c.wideboi.protocol.PaneStatusR\x05state\x12\x12\n" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\x12\x10\n" +
@@ -6276,7 +6339,7 @@ const file_internal_protocol_wirepb_wideboi_proto_rawDesc = "" +
 	"tail_lines\x18\x05 \x01(\x05R\ttailLines\x12\x12\n" +
 	"\x04ansi\x18\x06 \x01(\bR\x04ansi\x12\x1d\n" +
 	"\n" +
-	"count_only\x18\a \x01(\bR\tcountOnly\"\xa7\x01\n" +
+	"count_only\x18\a \x01(\bR\tcountOnly\"\xc8\x01\n" +
 	"\x13MsgDumpPaneResponse\x12\x17\n" +
 	"\apane_id\x18\x01 \x01(\x05R\x06paneId\x12\x12\n" +
 	"\x04text\x18\x02 \x01(\tR\x04text\x12\x14\n" +
@@ -6284,7 +6347,9 @@ const file_internal_protocol_wirepb_wideboi_proto_rawDesc = "" +
 	"\vtotal_lines\x18\x04 \x01(\x05R\n" +
 	"totalLines\x12\x16\n" +
 	"\x06offset\x18\x05 \x01(\x05R\x06offset\x12\x14\n" +
-	"\x05lines\x18\x06 \x01(\x05R\x05lines\".\n" +
+	"\x05lines\x18\x06 \x01(\x05R\x05lines\x12\x1f\n" +
+	"\vscreen_hash\x18\a \x01(\tR\n" +
+	"screenHash\".\n" +
 	"\x11MsgUpgradeRequest\x12\x19\n" +
 	"\bbin_path\x18\x01 \x01(\tR\abinPath\"*\n" +
 	"\x12MsgUpgradeResponse\x12\x14\n" +
@@ -6303,13 +6368,18 @@ const file_internal_protocol_wirepb_wideboi_proto_rawDesc = "" +
 	"\x05label\x18\x05 \x01(\tR\x05label\"A\n" +
 	"\x10MsgSplitResponse\x12\x17\n" +
 	"\apane_id\x18\x01 \x01(\x05R\x06paneId\x12\x14\n" +
-	"\x05error\x18\x02 \x01(\tR\x05error\"B\n" +
+	"\x05error\x18\x02 \x01(\tR\x05error\"p\n" +
 	"\x13MsgSendInputRequest\x12\x17\n" +
 	"\apane_id\x18\x01 \x01(\x05R\x06paneId\x12\x12\n" +
-	"\x04data\x18\x02 \x01(\fR\x04data\"E\n" +
+	"\x04data\x18\x02 \x01(\fR\x04data\x12,\n" +
+	"\x12expect_screen_hash\x18\x03 \x01(\tR\x10expectScreenHash\"\x94\x01\n" +
 	"\x14MsgSendInputResponse\x12\x17\n" +
 	"\apane_id\x18\x01 \x01(\x05R\x06paneId\x12\x14\n" +
-	"\x05error\x18\x02 \x01(\tR\x05error\"b\n" +
+	"\x05error\x18\x02 \x01(\tR\x05error\x12\x1f\n" +
+	"\vscreen_hash\x18\x03 \x01(\tR\n" +
+	"screenHash\x12\x18\n" +
+	"\achanged\x18\x04 \x01(\bR\achanged\x12\x12\n" +
+	"\x04tail\x18\x05 \x01(\tR\x04tail\"b\n" +
 	"\x11MsgCaptureRequest\x12\x17\n" +
 	"\apane_id\x18\x01 \x01(\x05R\x06paneId\x12\x1e\n" +
 	"\n" +
@@ -6481,7 +6551,7 @@ func file_internal_protocol_wirepb_wideboi_proto_rawDescGZIP() []byte {
 }
 
 var file_internal_protocol_wirepb_wideboi_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
-var file_internal_protocol_wirepb_wideboi_proto_msgTypes = make([]protoimpl.MessageInfo, 77)
+var file_internal_protocol_wirepb_wideboi_proto_msgTypes = make([]protoimpl.MessageInfo, 78)
 var file_internal_protocol_wirepb_wideboi_proto_goTypes = []any{
 	(VerbType)(0),                       // 0: wideboi.protocol.VerbType
 	(PaneStatus)(0),                     // 1: wideboi.protocol.PaneStatus
@@ -6563,8 +6633,9 @@ var file_internal_protocol_wirepb_wideboi_proto_goTypes = []any{
 	nil,                                 // 77: wideboi.protocol.MsgLayoutSnapshot.PaneStatusesEntry
 	nil,                                 // 78: wideboi.protocol.MsgLayoutSnapshot.PaneTitlesEntry
 	nil,                                 // 79: wideboi.protocol.MsgLayoutSnapshot.PaneActivitiesEntry
-	nil,                                 // 80: wideboi.protocol.MsgPaneMetadata.UserVarsEntry
-	nil,                                 // 81: wideboi.protocol.MsgVerb.WidthsEntry
+	nil,                                 // 80: wideboi.protocol.MsgLayoutSnapshot.PaneScreenHashesEntry
+	nil,                                 // 81: wideboi.protocol.MsgPaneMetadata.UserVarsEntry
+	nil,                                 // 82: wideboi.protocol.MsgVerb.WidthsEntry
 }
 var file_internal_protocol_wirepb_wideboi_proto_depIdxs = []int32{
 	2,  // 0: wideboi.protocol.ColorData.kind:type_name -> wideboi.protocol.ColorKind
@@ -6580,91 +6651,92 @@ var file_internal_protocol_wirepb_wideboi_proto_depIdxs = []int32{
 	77, // 10: wideboi.protocol.MsgLayoutSnapshot.pane_statuses:type_name -> wideboi.protocol.MsgLayoutSnapshot.PaneStatusesEntry
 	78, // 11: wideboi.protocol.MsgLayoutSnapshot.pane_titles:type_name -> wideboi.protocol.MsgLayoutSnapshot.PaneTitlesEntry
 	79, // 12: wideboi.protocol.MsgLayoutSnapshot.pane_activities:type_name -> wideboi.protocol.MsgLayoutSnapshot.PaneActivitiesEntry
-	1,  // 13: wideboi.protocol.PaneActivity.state:type_name -> wideboi.protocol.PaneStatus
-	80, // 14: wideboi.protocol.MsgPaneMetadata.user_vars:type_name -> wideboi.protocol.MsgPaneMetadata.UserVarsEntry
-	9,  // 15: wideboi.protocol.ServerMessage.pane_update:type_name -> wideboi.protocol.MsgPaneUpdate
-	11, // 16: wideboi.protocol.ServerMessage.pane_patch:type_name -> wideboi.protocol.MsgPanePatch
-	13, // 17: wideboi.protocol.ServerMessage.layout_snapshot:type_name -> wideboi.protocol.MsgLayoutSnapshot
-	15, // 18: wideboi.protocol.ServerMessage.pane_created:type_name -> wideboi.protocol.MsgPaneCreated
-	16, // 19: wideboi.protocol.ServerMessage.pane_closed:type_name -> wideboi.protocol.MsgPaneClosed
-	17, // 20: wideboi.protocol.ServerMessage.pane_metadata:type_name -> wideboi.protocol.MsgPaneMetadata
-	68, // 21: wideboi.protocol.ServerMessage.traffic_stats:type_name -> wideboi.protocol.MsgTrafficStats
-	18, // 22: wideboi.protocol.ServerMessage.focus_pane:type_name -> wideboi.protocol.MsgFocusPane
-	56, // 23: wideboi.protocol.ServerMessage.split_response:type_name -> wideboi.protocol.MsgSplitResponse
-	58, // 24: wideboi.protocol.ServerMessage.send_input_response:type_name -> wideboi.protocol.MsgSendInputResponse
-	60, // 25: wideboi.protocol.ServerMessage.capture_response:type_name -> wideboi.protocol.MsgCaptureResponse
-	62, // 26: wideboi.protocol.ServerMessage.close_pane_response:type_name -> wideboi.protocol.MsgClosePaneResponse
-	34, // 27: wideboi.protocol.ServerMessage.history_snapshot:type_name -> wideboi.protocol.MsgHistorySnapshot
-	54, // 28: wideboi.protocol.ServerMessage.wait_response:type_name -> wideboi.protocol.MsgWaitResponse
-	71, // 29: wideboi.protocol.ServerMessage.macros_snapshot:type_name -> wideboi.protocol.MsgMacrosSnapshot
-	52, // 30: wideboi.protocol.ServerMessage.upgrade_response:type_name -> wideboi.protocol.MsgUpgradeResponse
-	74, // 31: wideboi.protocol.ServerMessage.web_server_control_response:type_name -> wideboi.protocol.MsgWebServerControlResponse
-	76, // 32: wideboi.protocol.ServerMessage.config_snapshot:type_name -> wideboi.protocol.MsgConfigSnapshot
-	19, // 33: wideboi.protocol.ServerMessage.pane_notification:type_name -> wideboi.protocol.MsgPaneNotification
-	64, // 34: wideboi.protocol.ServerMessage.rename_pane_response:type_name -> wideboi.protocol.MsgRenamePaneResponse
-	50, // 35: wideboi.protocol.ServerMessage.dump_pane_response:type_name -> wideboi.protocol.MsgDumpPaneResponse
-	48, // 36: wideboi.protocol.ServerMessage.pipe_pane_response:type_name -> wideboi.protocol.MsgPipePaneResponse
-	46, // 37: wideboi.protocol.ServerMessage.set_pane_status_response:type_name -> wideboi.protocol.MsgSetPaneStatusResponse
-	42, // 38: wideboi.protocol.ServerMessage.wait_output_response:type_name -> wideboi.protocol.MsgWaitOutputResponse
-	44, // 39: wideboi.protocol.ServerMessage.wait_status_response:type_name -> wideboi.protocol.MsgWaitStatusResponse
-	20, // 40: wideboi.protocol.ServerMessage.pane_clipboard:type_name -> wideboi.protocol.MsgPaneClipboard
-	22, // 41: wideboi.protocol.ServerMessage.show_clipboard_response:type_name -> wideboi.protocol.MsgShowClipboardResponse
-	24, // 42: wideboi.protocol.ServerMessage.event:type_name -> wideboi.protocol.MsgEvent
-	1,  // 43: wideboi.protocol.MsgEvent.status:type_name -> wideboi.protocol.PaneStatus
-	0,  // 44: wideboi.protocol.MsgVerb.verb:type_name -> wideboi.protocol.VerbType
-	81, // 45: wideboi.protocol.MsgVerb.widths:type_name -> wideboi.protocol.MsgVerb.WidthsEntry
-	3,  // 46: wideboi.protocol.MsgMouse.kind:type_name -> wideboi.protocol.MouseKind
-	29, // 47: wideboi.protocol.MsgInput.key:type_name -> wideboi.protocol.KeyData
-	25, // 48: wideboi.protocol.ClientMessage.attach:type_name -> wideboi.protocol.MsgAttach
-	26, // 49: wideboi.protocol.ClientMessage.verb:type_name -> wideboi.protocol.MsgVerb
-	28, // 50: wideboi.protocol.ClientMessage.mouse:type_name -> wideboi.protocol.MsgMouse
-	30, // 51: wideboi.protocol.ClientMessage.input:type_name -> wideboi.protocol.MsgInput
-	31, // 52: wideboi.protocol.ClientMessage.resize:type_name -> wideboi.protocol.MsgResize
-	32, // 53: wideboi.protocol.ClientMessage.scroll:type_name -> wideboi.protocol.MsgScroll
-	35, // 54: wideboi.protocol.ClientMessage.pane_resync:type_name -> wideboi.protocol.MsgPaneResync
-	36, // 55: wideboi.protocol.ClientMessage.detach:type_name -> wideboi.protocol.MsgDetach
-	37, // 56: wideboi.protocol.ClientMessage.shutdown:type_name -> wideboi.protocol.MsgShutdown
-	38, // 57: wideboi.protocol.ClientMessage.status_request:type_name -> wideboi.protocol.MsgStatusRequest
-	65, // 58: wideboi.protocol.ClientMessage.traffic_request:type_name -> wideboi.protocol.MsgTrafficRequest
-	55, // 59: wideboi.protocol.ClientMessage.split_request:type_name -> wideboi.protocol.MsgSplitRequest
-	57, // 60: wideboi.protocol.ClientMessage.send_input_request:type_name -> wideboi.protocol.MsgSendInputRequest
-	59, // 61: wideboi.protocol.ClientMessage.capture_request:type_name -> wideboi.protocol.MsgCaptureRequest
-	61, // 62: wideboi.protocol.ClientMessage.close_pane_request:type_name -> wideboi.protocol.MsgClosePaneRequest
-	33, // 63: wideboi.protocol.ClientMessage.history_request:type_name -> wideboi.protocol.MsgHistoryRequest
-	53, // 64: wideboi.protocol.ClientMessage.wait_request:type_name -> wideboi.protocol.MsgWaitRequest
-	27, // 65: wideboi.protocol.ClientMessage.set_pane_width:type_name -> wideboi.protocol.MsgSetPaneWidth
-	72, // 66: wideboi.protocol.ClientMessage.save_macros:type_name -> wideboi.protocol.MsgSaveMacros
-	51, // 67: wideboi.protocol.ClientMessage.upgrade_request:type_name -> wideboi.protocol.MsgUpgradeRequest
-	73, // 68: wideboi.protocol.ClientMessage.web_server_control_request:type_name -> wideboi.protocol.MsgWebServerControlRequest
-	63, // 69: wideboi.protocol.ClientMessage.rename_pane_request:type_name -> wideboi.protocol.MsgRenamePaneRequest
-	49, // 70: wideboi.protocol.ClientMessage.dump_pane_request:type_name -> wideboi.protocol.MsgDumpPaneRequest
-	47, // 71: wideboi.protocol.ClientMessage.pipe_pane_request:type_name -> wideboi.protocol.MsgPipePaneRequest
-	45, // 72: wideboi.protocol.ClientMessage.set_pane_status_request:type_name -> wideboi.protocol.MsgSetPaneStatusRequest
-	41, // 73: wideboi.protocol.ClientMessage.wait_output_request:type_name -> wideboi.protocol.MsgWaitOutputRequest
-	43, // 74: wideboi.protocol.ClientMessage.wait_status_request:type_name -> wideboi.protocol.MsgWaitStatusRequest
-	21, // 75: wideboi.protocol.ClientMessage.show_clipboard_request:type_name -> wideboi.protocol.MsgShowClipboardRequest
-	40, // 76: wideboi.protocol.ClientMessage.subscribe:type_name -> wideboi.protocol.MsgSubscribe
-	1,  // 77: wideboi.protocol.MsgWaitStatusRequest.until:type_name -> wideboi.protocol.PaneStatus
-	1,  // 78: wideboi.protocol.MsgWaitStatusResponse.status:type_name -> wideboi.protocol.PaneStatus
-	1,  // 79: wideboi.protocol.MsgSetPaneStatusRequest.status:type_name -> wideboi.protocol.PaneStatus
-	66, // 80: wideboi.protocol.ClientTraffic.encode:type_name -> wideboi.protocol.TimingStat
-	67, // 81: wideboi.protocol.MsgTrafficStats.clients:type_name -> wideboi.protocol.ClientTraffic
-	67, // 82: wideboi.protocol.MsgTrafficStats.departed:type_name -> wideboi.protocol.ClientTraffic
-	66, // 83: wideboi.protocol.MsgTrafficStats.render:type_name -> wideboi.protocol.TimingStat
-	66, // 84: wideboi.protocol.MsgTrafficStats.build_patch:type_name -> wideboi.protocol.TimingStat
-	69, // 85: wideboi.protocol.Macro.steps:type_name -> wideboi.protocol.MacroStep
-	70, // 86: wideboi.protocol.MsgMacrosSnapshot.macros:type_name -> wideboi.protocol.Macro
-	70, // 87: wideboi.protocol.MsgSaveMacros.macros:type_name -> wideboi.protocol.Macro
-	4,  // 88: wideboi.protocol.MsgWebServerControlRequest.action:type_name -> wideboi.protocol.WebServerAction
-	0,  // 89: wideboi.protocol.KeyBindingData.verb:type_name -> wideboi.protocol.VerbType
-	75, // 90: wideboi.protocol.MsgConfigSnapshot.bindings:type_name -> wideboi.protocol.KeyBindingData
-	1,  // 91: wideboi.protocol.MsgLayoutSnapshot.PaneStatusesEntry.value:type_name -> wideboi.protocol.PaneStatus
-	14, // 92: wideboi.protocol.MsgLayoutSnapshot.PaneActivitiesEntry.value:type_name -> wideboi.protocol.PaneActivity
-	93, // [93:93] is the sub-list for method output_type
-	93, // [93:93] is the sub-list for method input_type
-	93, // [93:93] is the sub-list for extension type_name
-	93, // [93:93] is the sub-list for extension extendee
-	0,  // [0:93] is the sub-list for field type_name
+	80, // 13: wideboi.protocol.MsgLayoutSnapshot.pane_screen_hashes:type_name -> wideboi.protocol.MsgLayoutSnapshot.PaneScreenHashesEntry
+	1,  // 14: wideboi.protocol.PaneActivity.state:type_name -> wideboi.protocol.PaneStatus
+	81, // 15: wideboi.protocol.MsgPaneMetadata.user_vars:type_name -> wideboi.protocol.MsgPaneMetadata.UserVarsEntry
+	9,  // 16: wideboi.protocol.ServerMessage.pane_update:type_name -> wideboi.protocol.MsgPaneUpdate
+	11, // 17: wideboi.protocol.ServerMessage.pane_patch:type_name -> wideboi.protocol.MsgPanePatch
+	13, // 18: wideboi.protocol.ServerMessage.layout_snapshot:type_name -> wideboi.protocol.MsgLayoutSnapshot
+	15, // 19: wideboi.protocol.ServerMessage.pane_created:type_name -> wideboi.protocol.MsgPaneCreated
+	16, // 20: wideboi.protocol.ServerMessage.pane_closed:type_name -> wideboi.protocol.MsgPaneClosed
+	17, // 21: wideboi.protocol.ServerMessage.pane_metadata:type_name -> wideboi.protocol.MsgPaneMetadata
+	68, // 22: wideboi.protocol.ServerMessage.traffic_stats:type_name -> wideboi.protocol.MsgTrafficStats
+	18, // 23: wideboi.protocol.ServerMessage.focus_pane:type_name -> wideboi.protocol.MsgFocusPane
+	56, // 24: wideboi.protocol.ServerMessage.split_response:type_name -> wideboi.protocol.MsgSplitResponse
+	58, // 25: wideboi.protocol.ServerMessage.send_input_response:type_name -> wideboi.protocol.MsgSendInputResponse
+	60, // 26: wideboi.protocol.ServerMessage.capture_response:type_name -> wideboi.protocol.MsgCaptureResponse
+	62, // 27: wideboi.protocol.ServerMessage.close_pane_response:type_name -> wideboi.protocol.MsgClosePaneResponse
+	34, // 28: wideboi.protocol.ServerMessage.history_snapshot:type_name -> wideboi.protocol.MsgHistorySnapshot
+	54, // 29: wideboi.protocol.ServerMessage.wait_response:type_name -> wideboi.protocol.MsgWaitResponse
+	71, // 30: wideboi.protocol.ServerMessage.macros_snapshot:type_name -> wideboi.protocol.MsgMacrosSnapshot
+	52, // 31: wideboi.protocol.ServerMessage.upgrade_response:type_name -> wideboi.protocol.MsgUpgradeResponse
+	74, // 32: wideboi.protocol.ServerMessage.web_server_control_response:type_name -> wideboi.protocol.MsgWebServerControlResponse
+	76, // 33: wideboi.protocol.ServerMessage.config_snapshot:type_name -> wideboi.protocol.MsgConfigSnapshot
+	19, // 34: wideboi.protocol.ServerMessage.pane_notification:type_name -> wideboi.protocol.MsgPaneNotification
+	64, // 35: wideboi.protocol.ServerMessage.rename_pane_response:type_name -> wideboi.protocol.MsgRenamePaneResponse
+	50, // 36: wideboi.protocol.ServerMessage.dump_pane_response:type_name -> wideboi.protocol.MsgDumpPaneResponse
+	48, // 37: wideboi.protocol.ServerMessage.pipe_pane_response:type_name -> wideboi.protocol.MsgPipePaneResponse
+	46, // 38: wideboi.protocol.ServerMessage.set_pane_status_response:type_name -> wideboi.protocol.MsgSetPaneStatusResponse
+	42, // 39: wideboi.protocol.ServerMessage.wait_output_response:type_name -> wideboi.protocol.MsgWaitOutputResponse
+	44, // 40: wideboi.protocol.ServerMessage.wait_status_response:type_name -> wideboi.protocol.MsgWaitStatusResponse
+	20, // 41: wideboi.protocol.ServerMessage.pane_clipboard:type_name -> wideboi.protocol.MsgPaneClipboard
+	22, // 42: wideboi.protocol.ServerMessage.show_clipboard_response:type_name -> wideboi.protocol.MsgShowClipboardResponse
+	24, // 43: wideboi.protocol.ServerMessage.event:type_name -> wideboi.protocol.MsgEvent
+	1,  // 44: wideboi.protocol.MsgEvent.status:type_name -> wideboi.protocol.PaneStatus
+	0,  // 45: wideboi.protocol.MsgVerb.verb:type_name -> wideboi.protocol.VerbType
+	82, // 46: wideboi.protocol.MsgVerb.widths:type_name -> wideboi.protocol.MsgVerb.WidthsEntry
+	3,  // 47: wideboi.protocol.MsgMouse.kind:type_name -> wideboi.protocol.MouseKind
+	29, // 48: wideboi.protocol.MsgInput.key:type_name -> wideboi.protocol.KeyData
+	25, // 49: wideboi.protocol.ClientMessage.attach:type_name -> wideboi.protocol.MsgAttach
+	26, // 50: wideboi.protocol.ClientMessage.verb:type_name -> wideboi.protocol.MsgVerb
+	28, // 51: wideboi.protocol.ClientMessage.mouse:type_name -> wideboi.protocol.MsgMouse
+	30, // 52: wideboi.protocol.ClientMessage.input:type_name -> wideboi.protocol.MsgInput
+	31, // 53: wideboi.protocol.ClientMessage.resize:type_name -> wideboi.protocol.MsgResize
+	32, // 54: wideboi.protocol.ClientMessage.scroll:type_name -> wideboi.protocol.MsgScroll
+	35, // 55: wideboi.protocol.ClientMessage.pane_resync:type_name -> wideboi.protocol.MsgPaneResync
+	36, // 56: wideboi.protocol.ClientMessage.detach:type_name -> wideboi.protocol.MsgDetach
+	37, // 57: wideboi.protocol.ClientMessage.shutdown:type_name -> wideboi.protocol.MsgShutdown
+	38, // 58: wideboi.protocol.ClientMessage.status_request:type_name -> wideboi.protocol.MsgStatusRequest
+	65, // 59: wideboi.protocol.ClientMessage.traffic_request:type_name -> wideboi.protocol.MsgTrafficRequest
+	55, // 60: wideboi.protocol.ClientMessage.split_request:type_name -> wideboi.protocol.MsgSplitRequest
+	57, // 61: wideboi.protocol.ClientMessage.send_input_request:type_name -> wideboi.protocol.MsgSendInputRequest
+	59, // 62: wideboi.protocol.ClientMessage.capture_request:type_name -> wideboi.protocol.MsgCaptureRequest
+	61, // 63: wideboi.protocol.ClientMessage.close_pane_request:type_name -> wideboi.protocol.MsgClosePaneRequest
+	33, // 64: wideboi.protocol.ClientMessage.history_request:type_name -> wideboi.protocol.MsgHistoryRequest
+	53, // 65: wideboi.protocol.ClientMessage.wait_request:type_name -> wideboi.protocol.MsgWaitRequest
+	27, // 66: wideboi.protocol.ClientMessage.set_pane_width:type_name -> wideboi.protocol.MsgSetPaneWidth
+	72, // 67: wideboi.protocol.ClientMessage.save_macros:type_name -> wideboi.protocol.MsgSaveMacros
+	51, // 68: wideboi.protocol.ClientMessage.upgrade_request:type_name -> wideboi.protocol.MsgUpgradeRequest
+	73, // 69: wideboi.protocol.ClientMessage.web_server_control_request:type_name -> wideboi.protocol.MsgWebServerControlRequest
+	63, // 70: wideboi.protocol.ClientMessage.rename_pane_request:type_name -> wideboi.protocol.MsgRenamePaneRequest
+	49, // 71: wideboi.protocol.ClientMessage.dump_pane_request:type_name -> wideboi.protocol.MsgDumpPaneRequest
+	47, // 72: wideboi.protocol.ClientMessage.pipe_pane_request:type_name -> wideboi.protocol.MsgPipePaneRequest
+	45, // 73: wideboi.protocol.ClientMessage.set_pane_status_request:type_name -> wideboi.protocol.MsgSetPaneStatusRequest
+	41, // 74: wideboi.protocol.ClientMessage.wait_output_request:type_name -> wideboi.protocol.MsgWaitOutputRequest
+	43, // 75: wideboi.protocol.ClientMessage.wait_status_request:type_name -> wideboi.protocol.MsgWaitStatusRequest
+	21, // 76: wideboi.protocol.ClientMessage.show_clipboard_request:type_name -> wideboi.protocol.MsgShowClipboardRequest
+	40, // 77: wideboi.protocol.ClientMessage.subscribe:type_name -> wideboi.protocol.MsgSubscribe
+	1,  // 78: wideboi.protocol.MsgWaitStatusRequest.until:type_name -> wideboi.protocol.PaneStatus
+	1,  // 79: wideboi.protocol.MsgWaitStatusResponse.status:type_name -> wideboi.protocol.PaneStatus
+	1,  // 80: wideboi.protocol.MsgSetPaneStatusRequest.status:type_name -> wideboi.protocol.PaneStatus
+	66, // 81: wideboi.protocol.ClientTraffic.encode:type_name -> wideboi.protocol.TimingStat
+	67, // 82: wideboi.protocol.MsgTrafficStats.clients:type_name -> wideboi.protocol.ClientTraffic
+	67, // 83: wideboi.protocol.MsgTrafficStats.departed:type_name -> wideboi.protocol.ClientTraffic
+	66, // 84: wideboi.protocol.MsgTrafficStats.render:type_name -> wideboi.protocol.TimingStat
+	66, // 85: wideboi.protocol.MsgTrafficStats.build_patch:type_name -> wideboi.protocol.TimingStat
+	69, // 86: wideboi.protocol.Macro.steps:type_name -> wideboi.protocol.MacroStep
+	70, // 87: wideboi.protocol.MsgMacrosSnapshot.macros:type_name -> wideboi.protocol.Macro
+	70, // 88: wideboi.protocol.MsgSaveMacros.macros:type_name -> wideboi.protocol.Macro
+	4,  // 89: wideboi.protocol.MsgWebServerControlRequest.action:type_name -> wideboi.protocol.WebServerAction
+	0,  // 90: wideboi.protocol.KeyBindingData.verb:type_name -> wideboi.protocol.VerbType
+	75, // 91: wideboi.protocol.MsgConfigSnapshot.bindings:type_name -> wideboi.protocol.KeyBindingData
+	1,  // 92: wideboi.protocol.MsgLayoutSnapshot.PaneStatusesEntry.value:type_name -> wideboi.protocol.PaneStatus
+	14, // 93: wideboi.protocol.MsgLayoutSnapshot.PaneActivitiesEntry.value:type_name -> wideboi.protocol.PaneActivity
+	94, // [94:94] is the sub-list for method output_type
+	94, // [94:94] is the sub-list for method input_type
+	94, // [94:94] is the sub-list for extension type_name
+	94, // [94:94] is the sub-list for extension extendee
+	0,  // [0:94] is the sub-list for field type_name
 }
 
 func init() { file_internal_protocol_wirepb_wideboi_proto_init() }
@@ -6739,7 +6811,7 @@ func file_internal_protocol_wirepb_wideboi_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_internal_protocol_wirepb_wideboi_proto_rawDesc), len(file_internal_protocol_wirepb_wideboi_proto_rawDesc)),
 			NumEnums:      5,
-			NumMessages:   77,
+			NumMessages:   78,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
