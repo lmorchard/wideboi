@@ -227,7 +227,19 @@ message ServerMessage {
     MsgWaitStatusResponse wait_status_response = 25;
     MsgPaneClipboard pane_clipboard = 26;
     MsgShowClipboardResponse show_clipboard_response = 27;
+    MsgEvent event = 28;
   }
+}
+
+// One entry in a subscription stream. type selects which of the other
+// fields applies; see protocol.EventType.
+message MsgEvent {
+  string type = 1;
+  int32 pane_id = 2;
+  string title = 3;
+  PaneStatus status = 4;
+  int32 exit_code = 5;
+  int32 dropped = 6;
 }
 
 message MsgAttach {
@@ -340,7 +352,12 @@ message ClientMessage {
     MsgWaitOutputRequest wait_output_request = 26;
     MsgWaitStatusRequest wait_status_request = 27;
     MsgShowClipboardRequest show_clipboard_request = 28;
+    MsgSubscribe subscribe = 29;
   }
+}
+
+message MsgSubscribe {
+  repeated int32 panes = 1;
 }
 
 message MsgWaitOutputRequest {

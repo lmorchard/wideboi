@@ -316,6 +316,42 @@ func TestMarshalReplacesInvalidUTF8(t *testing.T) {
 	}
 }
 
+// MsgSubscribe and MsgEvent carry the event stream; a field lost here
+// would silently drop pane filters, exit codes, or gap counts.
+func TestEventStreamMessagesRoundTrip(t *testing.T) {
+	sub := MsgSubscribe{Panes: []int{3, 11}}
+	data, err := MarshalClient(sub)
+	if err != nil {
+		t.Fatalf("marshal subscribe: %v", err)
+	}
+	got, err := UnmarshalClient(data)
+	if err != nil {
+		t.Fatalf("unmarshal subscribe: %v", err)
+	}
+	if !reflect.DeepEqual(got, sub) {
+		t.Errorf("subscribe round trip = %#v, want %#v", got, sub)
+	}
+
+	for _, ev := range []MsgEvent{
+		{Type: EventPaneCreated, PaneID: 3, Title: "tests"},
+		{Type: EventStatus, PaneID: 3, Status: StatusFailed},
+		{Type: EventExited, PaneID: 3, ExitCode: 2},
+		{Type: EventGap, Dropped: 37},
+	} {
+		data, err := MarshalServer(ev)
+		if err != nil {
+			t.Fatalf("marshal %+v: %v", ev, err)
+		}
+		got, err := UnmarshalServer(data)
+		if err != nil {
+			t.Fatalf("unmarshal %+v: %v", ev, err)
+		}
+		if got != any(ev) {
+			t.Errorf("event round trip = %#v, want %#v", got, ev)
+		}
+	}
+}
+
 // `wideboi ls` reads the attached count off a snapshot, so it has to
 // survive the wire.
 func TestLayoutSnapshotCarriesAttachedClients(t *testing.T) {

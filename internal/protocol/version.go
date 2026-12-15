@@ -46,4 +46,5 @@ package protocol
 // 29 adds collapsed column flag and collapse verbs (#386).
 // 30 adds MsgPaneClipboard and MsgShowClipboardRequest/Response for pane OSC 52 passthrough.
 // 31 adds PaneActivity to layout snapshots for OSC 7501 detail (#426).
-const Version uint32 = 32
+// 33 adds MsgSubscribe and MsgEvent for the external event stream (#407).
+const Version uint32 = 33

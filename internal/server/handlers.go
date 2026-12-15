@@ -130,6 +130,9 @@ func (s *Server) handleClientMsg(ctx context.Context, tp transport.Transport, ms
 	if m, ok := msg.(protocol.MsgUpgradeRequest); ok {
 		return s.applyEffects(ctx, tp, s.handleUpgradeRequest(tp, m))
 	}
+	if m, ok := msg.(protocol.MsgSubscribe); ok {
+		return s.handleSubscribe(ctx, tp, m)
+	}
 
 	s.mu.Lock()
 	if s.upgrading {
@@ -819,7 +822,7 @@ func (s *Server) handleResizeLocked(tp transport.Transport, m protocol.MsgResize
 			s.resizePanesLocked()
 			eff.needBroadcast = true
 		} else {
-			if s.sizeOwner == nil && s.attachedCountLocked() <= 1 && len(s.transports) <= 1 {
+			if s.sizeOwner == nil && s.attachedCountLocked() <= 1 && len(s.broadcastTargetsLocked()) <= 1 {
 				s.sizeOwner = tp
 			}
 			if s.sizeOwner == tp {
