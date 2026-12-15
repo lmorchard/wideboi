@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net"
 	"os"
 	"path/filepath"
@@ -25,38 +26,44 @@ func mockServer(t *testing.T, dir string, snap protocol.MsgLayoutSnapshot, metas
 	t.Cleanup(func() { l.Close() })
 
 	go func() {
-		conn, err := l.Accept()
-		if err != nil {
-			return
-		}
-		if _, err := transport.Handshake(conn); err != nil {
-			conn.Close()
-			return
-		}
-		sc := transport.NewServerSocketConn(conn, 16)
-		ctx, cancel := context.WithCancel(context.Background())
-		t.Cleanup(cancel)
-		sc.RunPumps(ctx)
-
-		// Wait for client requests
 		for {
-			select {
-			case msg, ok := <-sc.ClientSendChan():
-				if !ok {
-					return
-				}
-				switch msg.(type) {
-				case protocol.MsgStatusRequest:
-					sc.SendServer(ctx, snap)
-					for _, meta := range metas {
-						sc.SendServer(ctx, meta)
-					}
-				case protocol.MsgWebServerControlRequest:
-					sc.SendServer(ctx, protocol.MsgWebServerControlResponse{})
-				}
-			case <-ctx.Done():
+			conn, err := l.Accept()
+			if err != nil {
 				return
 			}
+			go func(conn net.Conn) {
+				defer conn.Close()
+				if _, err := transport.Handshake(conn); err != nil {
+					return
+				}
+				sc := transport.NewServerSocketConn(conn, 16)
+				ctx, cancel := context.WithCancel(context.Background())
+				defer cancel()
+				sc.RunPumps(ctx)
+
+				// Wait for client requests
+				for {
+					select {
+					case msg, ok := <-sc.ClientSendChan():
+						if !ok {
+							return
+						}
+						switch m := msg.(type) {
+						case protocol.MsgStatusRequest:
+							sc.SendServer(ctx, snap)
+							for _, meta := range metas {
+								sc.SendServer(ctx, meta)
+							}
+						case protocol.MsgWebServerControlRequest:
+							sc.SendServer(ctx, protocol.MsgWebServerControlResponse{})
+						case protocol.MsgDumpPaneRequest:
+							sc.SendServer(ctx, protocol.MsgDumpPaneResponse{PaneID: m.PaneID, Text: fmt.Sprintf("line-one-%d\nline-two-%d\nline-three-%d\n", m.PaneID, m.PaneID, m.PaneID)})
+						}
+					case <-ctx.Done():
+						return
+					}
+				}
+			}(conn)
 		}
 	}()
 
@@ -109,6 +116,49 @@ func TestRunStatus(t *testing.T) {
 	}
 	if !strings.Contains(out, "2") || !strings.Contains(out, "npm start") || !strings.Contains(out, "working") || !strings.Contains(out, "-") {
 		t.Errorf("expected pane 2 info with unset CWD in output, got:\n%s", out)
+	}
+}
+
+func TestRunStatusTail(t *testing.T) {
+	dir := t.TempDir()
+	snap := protocol.MsgLayoutSnapshot{
+		Columns: []protocol.ColumnData{
+			{PaneID: 1, Width: 80, Height: 24},
+			{PaneID: 2, Width: 40, Height: 24},
+		},
+		PaneStatuses: map[int]protocol.PaneStatus{1: protocol.StatusDone, 2: protocol.StatusWorking},
+		PaneTitles:   map[int]string{1: "vim", 2: "npm start"},
+	}
+	sockPath := mockServer(t, dir, snap, protocol.MsgPaneMetadata{PaneID: 1, CWD: "/tmp/one"}, protocol.MsgPaneMetadata{PaneID: 2, CWD: "/tmp/two"})
+	cfg := config.Config{Socket: sockPath}
+
+	var buf bytes.Buffer
+	if err := runStatusWithTail(cfg, false, 2, &buf); err != nil {
+		t.Fatalf("runStatusWithTail: %v", err)
+	}
+	out := buf.String()
+	if !strings.Contains(out, "[1] done  vim") || !strings.Contains(out, "[2] working  npm start") {
+		t.Errorf("block output missing pane heading:\n%s", out)
+	}
+	if !strings.Contains(out, "line-two-1") || !strings.Contains(out, "line-three-1") {
+		t.Errorf("tail output missing last two lines for pane 1:\n%s", out)
+	}
+	if strings.Contains(out, "line-one-1") {
+		t.Errorf("tail output kept a line beyond the requested two:\n%s", out)
+	}
+
+	buf.Reset()
+	if err := runStatusWithTail(cfg, true, 2, &buf); err != nil {
+		t.Fatalf("runStatusWithTail json: %v", err)
+	}
+	var parsed struct {
+		Tails map[int][]string `json:"tails"`
+	}
+	if err := json.Unmarshal(buf.Bytes(), &parsed); err != nil {
+		t.Fatalf("decode json: %v\n%s", err, buf.String())
+	}
+	if got := parsed.Tails[1]; len(got) != 2 || got[0] != "line-two-1" {
+		t.Errorf("tails[1] = %v, want the last two lines", got)
 	}
 }
 
