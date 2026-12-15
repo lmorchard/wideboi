@@ -68,12 +68,16 @@ type Config struct {
 	TLSCert    string `toml:"tls_cert"`
 	TLSKey     string `toml:"tls_key"`
 	// LogLevelName is what was configured; LogLevel is it resolved.
-	LogLevelName   string        `toml:"log_level"`
-	LogLevel       slog.Level    `toml:"-"`
-	ConfigFile     string        `toml:"-"`
-	ProjectTrusted bool          `toml:"-"`
-	Notifications  string        `toml:"notifications"`
-	Macros         []MacroConfig `toml:"macros"`
+	LogLevelName   string     `toml:"log_level"`
+	LogLevel       slog.Level `toml:"-"`
+	ConfigFile     string     `toml:"-"`
+	ProjectTrusted bool       `toml:"-"`
+	Notifications  string     `toml:"notifications"`
+	// HostStatus reports the focused pane's status to the host terminal
+	// with OSC 7501, for rich tab support (iTerm2 3.7.10). "auto" (the
+	// default) or "off".
+	HostStatus string        `toml:"host_status"`
+	Macros     []MacroConfig `toml:"macros"`
 }
 
 // MacroStepConfig describes one step in a configured input macro.
@@ -142,6 +146,7 @@ type ConfigFlags struct {
 	TrustProject          bool
 	AllowNested           bool
 	Notifications         string
+	HostStatus            string
 	PromptTrust           func(path string, hasSensitive bool) bool
 }
 
@@ -542,6 +547,9 @@ func Load(flags ConfigFlags, getenv func(string) string) (Config, []keys.Binding
 	if envNotifications := getenv("WIDEBOI_NOTIFICATIONS"); envNotifications != "" {
 		cfg.Notifications = envNotifications
 	}
+	if envHostStatus := getenv("WIDEBOI_HOST_STATUS"); envHostStatus != "" {
+		cfg.HostStatus = envHostStatus
+	}
 	if envClipboard := getenv("WIDEBOI_CLIPBOARD"); envClipboard != "" {
 		v, err := ParseBoolEnv("WIDEBOI_CLIPBOARD", envClipboard)
 		if err != nil {
@@ -615,6 +623,9 @@ func Load(flags ConfigFlags, getenv func(string) string) (Config, []keys.Binding
 	}
 	if flags.Notifications != "" {
 		cfg.Notifications = flags.Notifications
+	}
+	if flags.HostStatus != "" {
+		cfg.HostStatus = flags.HostStatus
 	}
 	if flags.DisableAutoCleanup {
 		v := false
@@ -702,6 +713,16 @@ func Load(flags ConfigFlags, getenv func(string) string) (Config, []keys.Binding
 		cfg.Notifications = strings.ToLower(strings.TrimSpace(cfg.Notifications))
 	default:
 		return Config{}, nil, fmt.Errorf("notifications %q: want \"auto\", \"osc9\", \"osc99\", \"bell\", or \"off\"", cfg.Notifications)
+	}
+
+	// Host status: OSC 7501 reports to the host terminal for rich tabs.
+	switch strings.ToLower(strings.TrimSpace(cfg.HostStatus)) {
+	case "", "auto":
+		cfg.HostStatus = "auto"
+	case "off":
+		cfg.HostStatus = "off"
+	default:
+		return Config{}, nil, fmt.Errorf("host_status %q: want \"auto\" or \"off\"", cfg.HostStatus)
 	}
 
 	// Mouse

@@ -151,6 +151,42 @@ wideboi --notifications auto   # options: auto, osc9, osc99, bell, off
 
 You can also set `notifications = "auto"` in `config.toml` or set `WIDEBOI_NOTIFICATIONS=auto`.
 
+### Rich Tab Status (iTerm2 3.7.10 and later)
+
+Wideboi forwards the focused pane's program status to the host terminal as
+OSC 7501. iTerm2 3.7.10 uses that sequence to fill a tab's rich content --
+a status badge, the focused program's title, and its message or progress --
+so the tab follows the pane you are looking at without any extra toolbar.
+
+The report is edge-triggered: wideboi writes it once when a client attaches,
+again when focus moves, and again when the pane's status, title, message, or
+progress changes. Detaching or quitting clears it, so a stale status does not
+outlive the session.
+
+```bash
+wideboi --host-status auto   # default: emit OSC 7501
+wideboi --host-status off    # write nothing
+```
+
+You can also set `host_status = "auto"` in `config.toml` or set
+`WIDEBOI_HOST_STATUS=auto`. The setting is per client. Terminals that do not
+know OSC 7501 ignore it.
+
+**To show it in iTerm2:** open Settings > Profiles > Window and turn on
+**Show rich tab content** for the profile wideboi runs under. In iTerm2, rich
+tab content is only visible while the profile setting is enabled.
+
+**Manual check:** with the setting on, run `wideboi` in an iTerm2 tab and
+switch panes with `Ctrl+b h` / `Ctrl+b l`. The tab's rich content should follow
+the focused pane's status. To check the terminal side alone, run:
+
+```bash
+printf '\033]7501;state=working:app=wideboi:title=dGVzdA==:msg=Zm9v\033\\'
+```
+
+A working badge and the title `test` in the tab mean iTerm2 is reading the
+sequence.
+
 ---
 
 ## 4. Terminal Client and Key Bindings
