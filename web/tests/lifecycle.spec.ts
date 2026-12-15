@@ -20,6 +20,37 @@ test('desktop session window connects to its named local session automatically',
   })).toBe(true);
 });
 
+test('reconnects when the page becomes visible after the socket closes', async ({ page }) => {
+  await installMockWebSocket(page);
+  await page.goto('/?session=project#token=local-secret');
+  await expect.poll(() => page.evaluate(() => window.testSockets.length)).toBe(1);
+  await page.evaluate(() => window.testSockets[0].open());
+  await expect(page.locator('.toolbar')).toBeVisible();
+
+  await page.evaluate(() => window.testSockets[0].close());
+  await expect(page.getByText('Disconnected from server.')).toBeVisible();
+
+  const hiddenCount = await page.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+    document.dispatchEvent(new Event('visibilitychange'));
+    return window.testSockets.length;
+  });
+  expect(hiddenCount).toBe(1);
+
+  const visibleCount = await page.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' });
+    document.dispatchEvent(new Event('visibilitychange'));
+    return window.testSockets.length;
+  });
+  expect(visibleCount).toBe(2);
+
+  await page.evaluate(() => window.testSockets[1].open());
+  await expect.poll(() => page.evaluate(async () => {
+    const { clientMessages } = await import('/tests/browser-fixture.ts');
+    return clientMessages(window.testSockets[1].sent).some(msg => msg.case === 'attach');
+  })).toBe(true);
+});
+
 test('browser connects, renders, types, resizes, reconnects, and closes a pane', async ({ page }) => {
   await page.addInitScript(() => {
     window.drawnText = [];
