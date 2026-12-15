@@ -219,6 +219,53 @@ always outranks both.
 }
 ```
 
+### `hook-status`: write status from the hook payload
+
+`set-pane-status` cannot tell a real question from a case where the agent is
+merely busy. `hook-status` reads the hook payload from stdin and decides:
+
+```bash
+echo "$HOOK_PAYLOAD" | wideboi hook-status \
+  --event PreToolUse \
+  --default working \
+  --waiting-tool AskUserQuestion
+```
+
+- `--event <name>` names the hook event. Without it, `hook_event_name` from the
+  payload is used. An event wideboi does not know exits non-zero and writes
+  **nothing**.
+- `--default <status>` is the status written for ordinary invocations
+  (default `working`). It takes the same words as `set-pane-status`.
+- `--waiting-tool <name>` (repeatable) declares a tool whose invocation blocks
+  on the user. On `PreToolUse`, a matching `tool_name` writes `input` instead
+  of the default; every other tool keeps the default. On `PostToolUse`, the
+  default is written again, which restores the status after the question is
+  answered.
+- `--pane <id>` targets an explicit pane; by default the calling pane
+  (`$WIDEBOI_PANE_ID`) is used.
+
+Missing or malformed JSON on stdin exits non-zero before writing anything, so a
+broken hook cannot leave a pane stuck on a guessed status.
+
+Claude Code passes the payload on stdin, so declare the tool that blocks:
+
+```json
+{
+  "hooks": {
+    "PreToolUse": [{
+      "matcher": "*",
+      "type": "command",
+      "command": "wideboi hook-status --event PreToolUse --default working --waiting-tool AskUserQuestion"
+    }],
+    "PostToolUse": [{
+      "matcher": "*",
+      "type": "command",
+      "command": "wideboi hook-status --event PostToolUse --default working --waiting-tool AskUserQuestion"
+    }]
+  }
+}
+```
+
 ### `status`: inspect the session
 
 ```bash
