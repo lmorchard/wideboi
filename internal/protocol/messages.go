@@ -417,9 +417,10 @@ type MsgLayoutSnapshot struct {
 	AttachedClients int
 	// PaneActivities is the most urgent OSC 7501 record on each pane.
 	PaneActivities map[int]PaneActivity
-	// PaneScreenHashes is a digest of each pane's visible screen. Only a
-	// status request fills it; layout broadcasts leave it nil because the
-	// frame ticker must not hash every pane every tick.
+	// PaneScreenHashes is a digest of each pane's visible screen, so a
+	// caller can make a send conditional on the screen it read. Snapshots
+	// are only built when something changed, so the cost is per change,
+	// not per frame tick.
 	PaneScreenHashes map[int]string
 }
 

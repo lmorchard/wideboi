@@ -1240,12 +1240,13 @@ func (s *Server) broadcastLayoutIfStatusChanged(ctx context.Context) bool {
 func (s *Server) layoutSnapshotLocked() protocol.MsgLayoutSnapshot {
 	s.updateDashboardLocked()
 	return protocol.MsgLayoutSnapshot{
-		Columns:         layout.ToColumnData(s.strip.Columns()),
-		PaneStatuses:    s.statusGlyphsLocked(),
-		PaneTitles:      s.paneTitlesLocked(),
-		PaneActivities:  s.paneActivitiesLocked(),
-		SessionCWD:      s.cwd,
-		AttachedClients: s.attachedCountLocked(),
+		Columns:          layout.ToColumnData(s.strip.Columns()),
+		PaneStatuses:     s.statusGlyphsLocked(),
+		PaneTitles:       s.paneTitlesLocked(),
+		PaneActivities:   s.paneActivitiesLocked(),
+		PaneScreenHashes: s.paneScreenHashesLocked(),
+		SessionCWD:       s.cwd,
+		AttachedClients:  s.attachedCountLocked(),
 	}
 }
 
@@ -1256,10 +1257,6 @@ func (s *Server) layoutSnapshotLocked() protocol.MsgLayoutSnapshot {
 func (s *Server) sendLayoutTo(ctx context.Context, tp transport.Transport) {
 	s.mu.Lock()
 	snapshot := s.layoutSnapshotLocked()
-	// Screen hashes ride only on the answer to a status query. The frame
-	// ticker must not hash every pane every tick, so broadcasts leave the
-	// map nil.
-	snapshot.PaneScreenHashes = s.paneScreenHashesLocked()
 	s.mu.Unlock()
 	tp.SendServer(ctx, snapshot)
 }

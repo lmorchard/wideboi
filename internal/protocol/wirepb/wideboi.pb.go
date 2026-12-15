@@ -1064,8 +1064,9 @@ type MsgLayoutSnapshot struct {
 	SessionCwd      string                  `protobuf:"bytes,4,opt,name=session_cwd,json=sessionCwd,proto3" json:"session_cwd,omitempty"`
 	AttachedClients int32                   `protobuf:"varint,5,opt,name=attached_clients,json=attachedClients,proto3" json:"attached_clients,omitempty"`
 	PaneActivities  map[int32]*PaneActivity `protobuf:"bytes,6,rep,name=pane_activities,json=paneActivities,proto3" json:"pane_activities,omitempty" protobuf_key:"varint,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	// Screen digests, sent only to a status request rather than on every
-	// broadcast, so the frame ticker does not hash every pane every tick.
+	// Digests of each pane's visible screen, so a caller can make a send
+	// conditional on the screen it read. Snapshots are built only when
+	// something changed, so the cost is per change, not per frame tick.
 	PaneScreenHashes map[int32]string `protobuf:"bytes,7,rep,name=pane_screen_hashes,json=paneScreenHashes,proto3" json:"pane_screen_hashes,omitempty" protobuf_key:"varint,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache

@@ -141,8 +141,9 @@ message MsgLayoutSnapshot {
   string session_cwd = 4;
   int32 attached_clients = 5;
   map<int32, PaneActivity> pane_activities = 6;
-  // Screen digests, sent only to a status request rather than on every
-  // broadcast, so the frame ticker does not hash every pane every tick.
+  // Digests of each pane's visible screen, so a caller can make a send
+  // conditional on the screen it read. Snapshots are built only when
+  // something changed, so the cost is per change, not per frame tick.
   map<int32, string> pane_screen_hashes = 7;
 }
 
