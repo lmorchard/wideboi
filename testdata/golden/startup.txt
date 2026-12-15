@@ -14,14 +14,7 @@ SYNC_END: present
 
 ## words rendered
 2027
-7501
 C-b
-app
 cards
-clear
 commands
 for
-idle
-state
-wideboi
-working
