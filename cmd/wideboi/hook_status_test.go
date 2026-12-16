@@ -120,9 +120,18 @@ func TestDecideHookStatus(t *testing.T) {
 	}
 }
 
-// startHookStatusServer starts a server with one attached pane and returns the
-// config plus that pane's ID.
+// startHookStatusServer starts a server with one attached shell pane and
+// returns the config plus that pane's ID.
 func startHookStatusServer(t *testing.T) (config.Config, int) {
+	t.Helper()
+	return startHookStatusServerCmd(t, "/bin/sh")
+}
+
+// startHookStatusServerCmd is startHookStatusServer with an explicit pane
+// command. A silent command such as "/bin/cat" keeps the heuristic status
+// stable, so a test can assert that a rejected hook never wrote to the pane
+// without racing the shell's own prompt.
+func startHookStatusServerCmd(t *testing.T, cmd string) (config.Config, int) {
 	t.Helper()
 
 	dir := t.TempDir()
@@ -134,7 +143,7 @@ func startHookStatusServer(t *testing.T) (config.Config, int) {
 	}
 	t.Cleanup(func() { sl.Close() })
 
-	srv := server.NewServer(nil, "/bin/sh", "")
+	srv := server.NewServer(nil, cmd, "")
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	srv.ListenSocket(ctx, sl)
@@ -286,7 +295,8 @@ func TestHookStatusFailsSoftWhenUndeliverable(t *testing.T) {
 }
 
 func TestHookStatusRejectsBadInputBeforeWriting(t *testing.T) {
-	cfg, paneID := startHookStatusServer(t)
+	// A silent pane keeps its heuristic status fixed without racing a prompt.
+	cfg, paneID := startHookStatusServerCmd(t, "/bin/cat")
 	// Point the caller-pane lookup at the real pane so a validation miss would
 	// reach the dead socket and fail with a dial error, which the cases below
 	// treat as a write attempt.
