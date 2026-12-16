@@ -43,6 +43,17 @@ type Pane struct {
 	// race is real, not theoretical.
 	resizeMu             sync.Mutex
 	lastResizeGeneration uint64
+	// renderBuf is the scratch screen UpdateMessageForOffset renders into.
+	// It is reused frame to frame when the geometry is unchanged, which
+	// keeps the per-frame cell grid out of the allocator (40% of this
+	// path's bytes in the #402 profile). UpdateMessageForOffset runs under
+	// resizeMu, so no two renders share it, and it is never handed to a
+	// caller: the wire rows are copied out of it into a fresh message.
+	// Reuse is only safe because the live path overwrites every cell; see
+	// the offset > 0 clear in UpdateMessageForOffset.
+	renderBuf     uv.ScreenBuffer
+	renderBufCols int
+	renderBufRows int
 	// linkMap and links provide stable LinkID assignments across consecutive frames
 	// so shift detection in BuildPanePatch remains effective during scrolling.
 	linkMap map[string]uint32
@@ -638,7 +649,17 @@ func (p *Pane) UpdateMessageForOffset(offset int, unreadOutput bool) (protocol.M
 	}
 	cols, rows := p.cols, p.rows
 
-	buf := uv.NewScreenBuffer(cols, rows)
+	if p.renderBuf.RenderBuffer == nil || p.renderBufCols != cols || p.renderBufRows != rows {
+		p.renderBuf = uv.NewScreenBuffer(cols, rows)
+		p.renderBufCols, p.renderBufRows = cols, rows
+	} else if offset > 0 {
+		// The live path (offset <= 0) fills the whole area with the pane's
+		// background before drawing, so nothing stale survives. The
+		// scrollback path only writes cells that exist, so a reused buffer
+		// needs clearing or a hole shows the previous frame's cell.
+		p.renderBuf.Clear()
+	}
+	buf := p.renderBuf
 	p.DrawAt(buf, image.Rect(0, 0, cols, rows), offset)
 
 	lines := make([]protocol.LineData, rows)
