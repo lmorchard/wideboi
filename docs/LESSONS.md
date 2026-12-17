@@ -222,9 +222,15 @@ every macOS leg here sat in that pool; the same commit's
   architecture with `file`, because a cross-arch cgo build that silently fell
   back to the host arch packages a bundle that cannot start on its target.
 
-The macOS `make check` gate pins `macos-26-intel` for the same reason:
-`macos-latest` and `macos-26` are the arm64 images, and the gate tests
-macOS file and socket semantics, not the CPU.
+Do not move the macOS gate off the arm64 image to dodge the queue.
+`macos-26-intel` takes jobs immediately, but it is slow enough that the
+suite's timing assumptions fail there: three runs produced three disjoint
+failure sets (snapshot-versus-metadata ordering, `hangUp failed` in
+`TestServerAutoCleanup`, socket attach, a web acceptance length). The
+ordering ones were real test bugs and were fixed; the rest are the suite
+being load-sensitive. A gate that is red on a healthy tree costs more than
+a queue cancel, which is one rerun away, so the gate stays on
+`macos-latest`.
 
 Check a suspicious leg before touching code: a job that never acquired a
 runner says so in its conclusion and timing, and rerunning it is the whole

@@ -49,12 +49,19 @@ func TestServerAndAttachViaUnixSocket(t *testing.T) {
 	cli1 := client.NewClient(cConn1, 80, 24, "C-b")
 	cli1.Attach(ctx)
 
-	// Verify client 1 receives layout snapshot
-	select {
-	case msg := <-cConn1.ServerSendChan():
-		cli1.HandleServerMsg(msg)
-	case <-time.After(3 * time.Second):
-		t.Fatal("timeout waiting for client 1 initial message")
+	// Verify client 1 receives layout snapshot. The server's metadata ticker
+	// can deliver a MsgPaneMetadata ahead of it, and a client has to handle
+	// either order, so wait for the snapshot instead of the next message.
+	gotSnapshot1 := false
+	deadline1 := time.After(3 * time.Second)
+	for !gotSnapshot1 {
+		select {
+		case msg := <-cConn1.ServerSendChan():
+			cli1.HandleServerMsg(msg)
+			_, gotSnapshot1 = msg.(protocol.MsgLayoutSnapshot)
+		case <-deadline1:
+			t.Fatal("timeout waiting for client 1 layout snapshot")
+		}
 	}
 
 	if cli1.FocusedPaneID() == 0 {
