@@ -248,7 +248,7 @@ func (c *Client) HandleServerMsg(msg transport.ServerMessage) {
 		base, ok := c.paneUpdates[m.PaneID]
 		if ok {
 			if next, valid := protocol.ApplyPanePatch(base, m); valid {
-				c.applyPaneUpdateLocked(next)
+				c.applyPanePatchLocked(next, m)
 				break
 			}
 		}
@@ -285,21 +285,61 @@ func (c *Client) applyPaneUpdateLocked(m protocol.MsgPaneUpdate) {
 	mirror := c.ensureMirrorLocked(m.PaneID, m.Cols, m.Rows)
 	c.paneUpdates[m.PaneID] = m
 	for y, line := range m.Lines {
-		for x, cell := range line {
-			// LineData has one entry per terminal column. SetCell
-			// writes a wide glyph's continuation itself; the wire
-			// placeholder must not overwrite it.
-			if x > 0 && line[x-1].Width > 1 {
+		c.setMirrorLineLocked(mirror, y, line, m.Links)
+	}
+	c.applyPaneMetaLocked(m)
+}
+
+// applyPanePatchLocked applies a validated patch. The whole-update baseline is
+// kept for the next patch, but the mirror only takes the rows the patch
+// changed: a one-row patch must not rewrite the other rows. A shift moves
+// every row, so that case rewrites the mirror from the reconstructed update.
+func (c *Client) applyPanePatchLocked(next protocol.MsgPaneUpdate, patch protocol.MsgPanePatch) {
+	mirror := c.ensureMirrorLocked(next.PaneID, next.Cols, next.Rows)
+	c.paneUpdates[next.PaneID] = next
+	if patch.ShiftRows != 0 {
+		for y, line := range next.Lines {
+			c.setMirrorLineLocked(mirror, y, line, next.Links)
+		}
+	} else {
+		for _, row := range patch.ChangedRows {
+			if row.Y < 0 || row.Y >= mirror.Rows {
 				continue
 			}
-			uvCell := uv.NewCell(mirror.Surface.WidthMethod(), cell.Content)
-			uvCell.Style = cell.Style.Decode()
-			if cell.LinkID > 0 && int(cell.LinkID)-1 < len(m.Links) {
-				uvCell.Link = uv.NewLink(m.Links[cell.LinkID-1])
-			}
-			mirror.Surface.SetCell(x, y, uvCell)
+			c.setMirrorLineLocked(mirror, row.Y, row.Cells, next.Links)
 		}
 	}
+	c.applyPaneMetaLocked(next)
+}
+
+// setMirrorLineLocked writes one wire line into the mirror. The cell is a
+// stack value: SetCell copies it into the surface, so a per-cell allocation
+// would only feed the garbage collector (7,680 of them per full 160x48 frame
+// before this).
+func (c *Client) setMirrorLineLocked(mirror *PaneMirror, y int, line protocol.LineData, links []string) {
+	method := mirror.Surface.WidthMethod()
+	var cell uv.Cell
+	for x := range line {
+		// LineData has one entry per terminal column. SetCell writes a wide
+		// glyph's continuation itself; the wire placeholder must not
+		// overwrite it.
+		if x > 0 && line[x-1].Width > 1 {
+			continue
+		}
+		wire := line[x]
+		cell = uv.Cell{
+			Content: wire.Content,
+			Width:   method.StringWidth(wire.Content),
+			Style:   wire.Style.Decode(),
+		}
+		if wire.LinkID > 0 && int(wire.LinkID)-1 < len(links) {
+			cell.Link = uv.NewLink(links[wire.LinkID-1])
+		}
+		mirror.Surface.SetCell(x, y, &cell)
+	}
+}
+
+func (c *Client) applyPaneMetaLocked(m protocol.MsgPaneUpdate) {
 	if c.cursorInfos == nil {
 		c.cursorInfos = make(map[int]cursorPos)
 	}
