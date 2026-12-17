@@ -14,21 +14,33 @@ permissions:
 jobs:
   build:
     name: Desktop ${{ matrix.goos }} ${{ matrix.goarch }}
+    # Both darwin bundles build on the Intel image. The desktop app needs cgo,
+    # so it cannot cross-compile from Linux the way the plain binary does, but
+    # clang on that image can target either slice: `CC: clang -arch ...` picks
+    # the architecture and Go links the rest. The reason is queueing, not
+    # convenience: `macos-15` and `macos-latest` land on the arm64 pool, which
+    # the run annotation says is capacity-constrained, and this job has been
+    # cancelled after 15 minutes waiting for one. `macos-15-intel` has taken
+    # every job offered to it.
     strategy:
       matrix:
         include:
           - os: ubuntu-24.04
             goos: linux
             goarch: amd64
+            cc: gcc
           - os: ubuntu-24.04-arm
             goos: linux
             goarch: arm64
+            cc: gcc
           - os: macos-15-intel
             goos: darwin
             goarch: amd64
-          - os: macos-15
+            cc: clang -arch x86_64
+          - os: macos-15-intel
             goos: darwin
             goarch: arm64
+            cc: clang -arch arm64
     runs-on: ${{ matrix.os }}
     steps:
     - name: Checkout
@@ -69,14 +81,35 @@ jobs:
 
     - name: Build desktop app
       shell: bash
+      env:
+        GOOS: ${{ matrix.goos }}
+        GOARCH: ${{ matrix.goarch }}
+        CC: ${{ matrix.cc }}
+        CGO_ENABLED: '1'
       run: |
         test "$(go env GOOS)" = '${{ matrix.goos }}'
         test "$(go env GOARCH)" = '${{ matrix.goarch }}'
+        test "$(go env CC)" = '${{ matrix.cc }}'
         if [[ '${{ matrix.goos }}' == darwin ]]; then
           make desktop-app
         else
           make desktop
         fi
+
+    - name: Check the bundle architecture
+      if: matrix.goos == 'darwin'
+      shell: bash
+      env:
+        GOARCH: ${{ matrix.goarch }}
+      run: |
+        got=$(file -b bin/wideboi-desktop | sed -n 's/.*executable //p')
+        case "$GOARCH:$got" in
+          amd64:x86_64|arm64:arm64) ;;
+          *)
+            echo "bundle is $got, expected $GOARCH" >&2
+            exit 1
+            ;;
+        esac
 
     - name: Package desktop app
       shell: bash

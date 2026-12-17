@@ -201,6 +201,31 @@ path your diff does not touch. Cap the concurrency of the pty suite under a
 being mistaken for a defect; until then, rerun first and only chase the code
 when a rerun stays red.
 
+## A macOS runner queue is not a build failure
+
+Two `Rolling Release` runs on main went red with no code change behind them.
+The failing leg was a darwin build whose steps had not started, and the
+annotation read `The job was not acquired by Runner of type hosted even
+after multiple attempts`, with a warning that macOS arm64 runners are capacity
+constrained. `macos-latest` is `macos-26-arm64`, and `macos-15` is arm64 too, so
+every macOS leg here sat in that pool; the same commit's
+`macos-15-intel` legs started in seconds.
+
+- The plain `wideboi` binary is pure Go: no package imports `"C"`, and a
+  foreign `GOOS` sets `CGO_ENABLED=0` anyway. `make build` with
+  `GOOS=darwin` produces both darwin archives on the Ubuntu runner, so the
+  release `build` jobs request no macOS runner at all.
+- The desktop app does need cgo, so it cannot leave macOS. It builds both
+  slices on `macos-15-intel` with `CC="clang -arch arm64"` (or `-arch
+  x86_64`): the image's SDK carries both architectures, and `go env CC`
+  reports that string verbatim. The workflow asserts the packaged binary's
+  architecture with `file`, because a cross-arch cgo build that silently fell
+  back to the host arch packages a bundle that cannot start on its target.
+
+Check a suspicious leg before touching code: a job that never acquired a
+runner says so in its conclusion and timing, and rerunning it is the whole
+fix.
+
 ## Pane teardown is a hangup
 
 Closing a pane closes its PTY master (`ptyx.Hangup`). The kernel sends SIGHUP

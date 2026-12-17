@@ -16,24 +16,28 @@ jobs:
     uses: ./.github/workflows/ci.yml
 
   build:
-    name: Build
+    name: Build ${{ matrix.goos }} ${{ matrix.goarch }}
     needs: ci
+    # Every target cross-compiles on the Linux runner. The binary is pure Go
+    # -- cgo is only needed for the desktop app, which is a separate job --
+    # so both darwin arches build here in seconds. macOS runners are the
+    # constraint: a queue too long gets the job cancelled with "not acquired
+    # by Runner of type hosted", and `macos-latest` is macos-26-arm64, the
+    # pool the run annotation says is capacity-constrained. Publishing a
+    # binary must not wait in that queue when this runner can produce the
+    # same bytes.
     strategy:
       matrix:
         include:
-          - os: ubuntu-latest
-            goos: linux
+          - goos: linux
             goarch: amd64
-          - os: ubuntu-latest
-            goos: linux
+          - goos: linux
             goarch: arm64
-          - os: macos-latest
-            goos: darwin
+          - goos: darwin
             goarch: amd64
-          - os: macos-latest
-            goos: darwin
+          - goos: darwin
             goarch: arm64
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     steps:
     - name: Checkout
       uses: actions/checkout@v4
@@ -44,6 +48,15 @@ jobs:
       uses: actions/setup-go@v5
       with:
         go-version-file: go.mod
+
+    # `make build` depends on web/dist, which needs Node. Pin the same
+    # version the desktop job uses instead of whatever the image ships.
+    - name: Set up Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: '22'
+        cache: npm
+        cache-dependency-path: web/package-lock.json
 
     - name: Set version variables
       shell: bash
