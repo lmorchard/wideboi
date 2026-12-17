@@ -11,6 +11,24 @@ import (
 	"github.com/lmorchard/wideboi/internal/transport"
 )
 
+// waitSessionSize waits for the server to report cols x rows. Reading the
+// dimensions straight after a snapshot does not prove the resize was
+// handled: the snapshot can be one that was broadcast before it.
+func waitSessionSize(t *testing.T, srv *server.Server, cols, rows int, timeout time.Duration) {
+	t.Helper()
+	deadline := time.Now().Add(timeout)
+	for {
+		gotCols, gotRows := srv.SessionDimensions()
+		if gotCols == cols && gotRows == rows {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("session = %dx%d after %s, want %dx%d", gotCols, gotRows, timeout, cols, rows)
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
+
 func drainChannel(ch <-chan transport.ServerMessage) {
 	for {
 		select {
@@ -157,11 +175,7 @@ func TestTransientZeroAttachFollowedByValidResizeEstablishesSize(t *testing.T) {
 	drainChannel(tp.ServerSend)
 	tp.SendClient(ctx, protocol.MsgResize{Cols: 80, Rows: 24})
 	_ = recvLayoutSnapshot(t, tp.ServerSend, 2*time.Second)
-
-	cols, rows = srv.SessionDimensions()
-	if cols != 80 || rows != 24 {
-		t.Fatalf("after valid resize following zero attach, session = %dx%d, want 80x24", cols, rows)
-	}
+	waitSessionSize(t, srv, 80, 24, 2*time.Second)
 	if srv.SizeOwner() != tp {
 		t.Fatalf("sizeOwner = %p, want %p", srv.SizeOwner(), tp)
 	}

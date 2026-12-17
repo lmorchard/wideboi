@@ -515,15 +515,28 @@ func placementsAt(snap protocol.MsgLayoutSnapshot, cols, rows int) []layout.Plac
 
 func recvLayoutSnapshot(t *testing.T, ch <-chan transport.ServerMessage, timeout time.Duration) protocol.MsgLayoutSnapshot {
 	t.Helper()
+	return recvLayoutSnapshotMatching(t, ch, timeout, func(protocol.MsgLayoutSnapshot) bool { return true })
+}
+
+// recvLayoutSnapshotMatching waits for a layout snapshot that ok accepts,
+// skipping every other message. Reading "the next message" as the snapshot
+// is not safe: the 33ms metadata ticker can deliver a MsgPaneMetadata
+// first, and a snapshot broadcast for an earlier request can still be in
+// flight. A client has to tolerate both, so these tests wait for the state
+// they need instead of for a position in the stream.
+func recvLayoutSnapshotMatching(t *testing.T, ch <-chan transport.ServerMessage, timeout time.Duration, ok func(protocol.MsgLayoutSnapshot) bool) protocol.MsgLayoutSnapshot {
+	t.Helper()
 	deadline := time.After(timeout)
+	var last transport.ServerMessage
 	for {
 		select {
 		case msg := <-ch:
-			if snap, ok := msg.(protocol.MsgLayoutSnapshot); ok {
+			last = msg
+			if snap, isSnap := msg.(protocol.MsgLayoutSnapshot); isSnap && ok(snap) {
 				return snap
 			}
 		case <-deadline:
-			t.Fatalf("timeout waiting for MsgLayoutSnapshot")
+			t.Fatalf("timeout waiting for a MsgLayoutSnapshot the test accepts (last message: %T)", last)
 			return protocol.MsgLayoutSnapshot{}
 		}
 	}
@@ -862,10 +875,11 @@ func TestConcurrentResizeAndPaneExitRace(t *testing.T) {
 	}()
 
 	tp.SendClient(ctx, protocol.MsgAttach{Cols: 120, Rows: 30})
-	snap, ok := (<-tp.ServerSend).(protocol.MsgLayoutSnapshot)
-	if !ok || len(snap.Columns) != 2 {
-		t.Fatalf("expected 2 initial columns, got %+v", snap)
-	}
+	// The metadata ticker can get a message out before the attach snapshot,
+	// so wait for the snapshot that carries both startup panes.
+	snap := recvLayoutSnapshotMatching(t, tp.ServerSend, 2*time.Second, func(s protocol.MsgLayoutSnapshot) bool {
+		return len(s.Columns) == 2
+	})
 	killID := snap.Columns[0].PaneID
 	surviveID := snap.Columns[1].PaneID
 
@@ -940,33 +954,37 @@ func TestResizeSkipsWhenViewportNeverAttached(t *testing.T) {
 	// No MsgAttach: s.rows is still its zero value.
 	tp.SendClient(ctx, protocol.MsgVerb{Verb: protocol.VerbNewColumn})
 
-	select {
-	case msg := <-tp.ServerSend:
-		if created, ok := msg.(protocol.MsgPaneCreated); ok {
-			if created.PaneID != 1 {
-				t.Fatalf("created pane = %d, want 1", created.PaneID)
+	// The metadata ticker interleaves with these broadcasts, so scan for the
+	// snapshot instead of reading the next message.
+	deadline := time.After(2 * time.Second)
+	var snap protocol.MsgLayoutSnapshot
+	for got := false; !got; {
+		select {
+		case msg := <-tp.ServerSend:
+			switch m := msg.(type) {
+			case protocol.MsgPaneCreated:
+				if m.PaneID != 1 {
+					t.Fatalf("created pane = %d, want 1", m.PaneID)
+				}
+			case protocol.MsgLayoutSnapshot:
+				snap, got = m, true
 			}
-			msg = <-tp.ServerSend
+		case <-deadline:
+			t.Fatal("timeout waiting for MsgLayoutSnapshot after VerbNewColumn")
 		}
-		snap, ok := msg.(protocol.MsgLayoutSnapshot)
-		if !ok {
-			t.Fatalf("expected MsgLayoutSnapshot, got %T", msg)
-		}
-		if len(snap.Columns) != 1 || snap.Columns[0].PaneID != 1 {
-			t.Fatalf("expected the new pane in the snapshot, got %+v", snap)
-		}
-		_, rows, ok := srv.PaneSize(1)
-		if !ok {
-			t.Fatalf("pane %d not found", 1)
-		}
-		if rows == 1 {
-			t.Errorf("pane %d has rows=1 -- resizePanesLocked ran against an unset (0) viewport instead of skipping it", 1)
-		}
-		if rows <= 0 {
-			t.Errorf("pane %d has non-positive rows=%d", 1, rows)
-		}
-	case <-time.After(2 * time.Second):
-		t.Fatal("timeout waiting for MsgLayoutSnapshot after VerbNewColumn")
+	}
+	if len(snap.Columns) != 1 || snap.Columns[0].PaneID != 1 {
+		t.Fatalf("expected the new pane in the snapshot, got %+v", snap)
+	}
+	_, rows, ok := srv.PaneSize(1)
+	if !ok {
+		t.Fatalf("pane %d not found", 1)
+	}
+	if rows == 1 {
+		t.Errorf("pane %d has rows=1 -- resizePanesLocked ran against an unset (0) viewport instead of skipping it", 1)
+	}
+	if rows <= 0 {
+		t.Errorf("pane %d has non-positive rows=%d", 1, rows)
 	}
 
 	_ = srv.Close()
