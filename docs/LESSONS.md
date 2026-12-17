@@ -222,6 +222,10 @@ every macOS leg here sat in that pool; the same commit's
   architecture with `file`, because a cross-arch cgo build that silently fell
   back to the host arch packages a bundle that cannot start on its target.
 
+The macOS `make check` gate pins `macos-26-intel` for the same reason:
+`macos-latest` and `macos-26` are the arm64 images, and the gate tests
+macOS file and socket semantics, not the CPU.
+
 Check a suspicious leg before touching code: a job that never acquired a
 runner says so in its conclusion and timing, and rerunning it is the whole
 fix.

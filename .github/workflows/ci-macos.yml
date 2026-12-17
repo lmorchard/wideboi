@@ -7,7 +7,13 @@ on:
 jobs:
   ci:
     name: CI (make check, macOS)
-    runs-on: macos-latest
+    # `macos-26-intel`, not `macos-latest`: the latter is the arm64 image,
+    # and the arm64 pool is the one that gets cancelled after a 15-minute
+    # queue ("The job was not acquired by Runner of type hosted"). This run
+    # exists for macOS file and socket semantics, which do not depend on the
+    # CPU, so it should not depend on the scarcer pool either. Same macOS 26
+    # as the arm64 image, so the version under test does not change.
+    runs-on: macos-26-intel
     steps:
      - name: Checkout
        uses: actions/checkout@v4
