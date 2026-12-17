@@ -52,14 +52,9 @@ func TestExtremeGeometryRejectedWithoutAllocating(t *testing.T) {
 		t.Fatal("server blocked or unresponsive after extreme geometry inputs")
 	}
 
-	select {
-	case msg := <-tp.ServerSendChan():
-		if _, ok := msg.(protocol.MsgLayoutSnapshot); !ok {
-			t.Fatalf("expected MsgLayoutSnapshot, got %T", msg)
-		}
-	case <-time.After(time.Second):
-		t.Fatal("timed out waiting for response from server after extreme inputs")
-	}
+	// A metadata tick can precede the snapshot; what matters is that the
+	// server still broadcasts one after the extreme inputs.
+	_ = recvLayoutSnapshot(t, tp.ServerSendChan(), time.Second)
 }
 
 func TestWaitersDeduplicatedBoundedAndCleanedUp(t *testing.T) {
@@ -73,19 +68,11 @@ func TestWaitersDeduplicatedBoundedAndCleanedUp(t *testing.T) {
 
 	tp1.SendClient(ctx, protocol.MsgAttach{Cols: 80, Rows: 24})
 
-	// Wait for layout snapshot to find valid pane ID
-	var paneID int
-	select {
-	case msg := <-tp1.ServerSendChan():
-		if snap, ok := msg.(protocol.MsgLayoutSnapshot); ok && len(snap.Columns) > 0 {
-			paneID = snap.Columns[0].PaneID
-		}
-	case <-time.After(time.Second):
-		t.Fatal("timed out waiting for initial snapshot")
-	}
-	if paneID == 0 {
-		t.Fatal("no pane ID found in snapshot")
-	}
+	// Wait for a layout snapshot that carries a pane to find valid pane ID
+	snap := recvLayoutSnapshotMatching(t, tp1.ServerSendChan(), time.Second, func(s protocol.MsgLayoutSnapshot) bool {
+		return len(s.Columns) > 0
+	})
+	paneID := snap.Columns[0].PaneID
 
 	// 1. Deduplication: Send 20 wait requests for the same pane from tp1
 	for i := 0; i < 20; i++ {
