@@ -28,3 +28,47 @@ export function parseDeepLinkPane(search: string): number {
   const id = Number(raw.trim());
   return Number.isSafeInteger(id) && id > 0 ? id : 0;
 }
+
+// True when a non-empty link token was passed in the URL query string.
+export function hasQueryToken(search: string): boolean {
+  return Boolean(new URLSearchParams(search).get('token'));
+}
+
+const STORED_TOKEN_KEY = 'wideboi:token';
+
+function getTokenStorage(): Storage | null {
+  try {
+    if (typeof localStorage !== 'undefined') return localStorage;
+  } catch {
+    // localStorage may be unavailable or blocked
+  }
+  return null;
+}
+
+export function loadStoredToken(): string {
+  const storage = getTokenStorage();
+  if (!storage) return '';
+  try {
+    return storage.getItem(STORED_TOKEN_KEY) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+export function saveStoredToken(token: string): void {
+  const storage = getTokenStorage();
+  if (!storage) return;
+  try {
+    if (token) {
+      storage.setItem(STORED_TOKEN_KEY, token);
+    } else {
+      storage.removeItem(STORED_TOKEN_KEY);
+    }
+  } catch {
+    // ignore quota/disabled errors
+  }
+}
+
+export function clearStoredToken(): void {
+  saveStoredToken('');
+}

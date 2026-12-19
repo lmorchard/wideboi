@@ -8,7 +8,7 @@ import { WideboiPane } from './wideboi-pane';
 import { cardLayout } from './card-layout';
 import { sendKeyboardInput, sendPasteInput, sendTextInput, sendWheelInput } from './input';
 import { KeyRouter, type KeyRouterAction } from './key-router';
-import { consumeLinkToken, parseDeepLinkPane } from './token';
+import { clearStoredToken, consumeLinkToken, hasQueryToken, loadStoredToken, parseDeepLinkPane, saveStoredToken } from './token';
 import { RenderStats, formatSummary, statsEnabled } from './stats';
 import { MouseKind, MsgHistorySnapshot, MsgPaneMetadata, PaneStatus, VerbType, type ColumnData } from './gen/internal/protocol/wirepb/wideboi_pb';
 import { SearchController } from './search-controller';
@@ -178,6 +178,7 @@ export class WideboiApp extends LitElement {
   @state() private maxColumnWidth: number = 4096;
   private pendingReveal = new Set<number>();
   private pendingDeepLinkPane = 0;
+  private autoConnectFromLink = false;
   @state() private mobile = this.narrowMedia.matches;
   @state() private mobileDraft = '';
   @state() private mobileCtrl = false;
@@ -454,7 +455,7 @@ export class WideboiApp extends LitElement {
     
     this.setupKeyboard();
     this.setupMouse();
-    if (desktopSession || (this.pendingDeepLinkPane && this.token)) this.connectClient();
+    if (desktopSession || this.autoConnectFromLink) this.connectClient();
   }
 
   connectedCallback() {
@@ -465,7 +466,9 @@ export class WideboiApp extends LitElement {
     }
     if (typeof window !== 'undefined') {
       if (!this.token) {
-        this.token = consumeLinkToken(window.location, window.history);
+        this.autoConnectFromLink = hasQueryToken(window.location.search);
+        const linkToken = consumeLinkToken(window.location, window.history);
+        this.token = linkToken || (!desktopSession ? loadStoredToken() : '');
       }
       if (!this.pendingDeepLinkPane) {
         this.pendingDeepLinkPane = parseDeepLinkPane(window.location.search);
@@ -599,6 +602,9 @@ export class WideboiApp extends LitElement {
     client.onConnect = () => {
       if (this.client !== client) return;
       console.log('Connected to server');
+      if (!desktopSession && token) {
+        saveStoredToken(token);
+      }
       this.connected = true;
       this.startStatsReport();
       this.errorMsg = '';
@@ -1350,6 +1356,9 @@ export class WideboiApp extends LitElement {
 
   private handleTokenChange(e: Event) {
     this.token = (e.target as HTMLInputElement).value;
+    if (!desktopSession && !this.token) {
+      clearStoredToken();
+    }
   }
 
   private handleKeydown(e: KeyboardEvent) {

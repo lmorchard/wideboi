@@ -456,3 +456,30 @@ test('auto-connects and deep-links focus when ?pane=<id>&token=<token> is visite
 
   await expect(page.locator('wideboi-pane').nth(1)).toHaveAttribute('focused', '');
 });
+
+test('auto-connects when ?token=<token> is passed in the query string without ?pane=', async ({ page }) => {
+  await installMockWebSocket(page);
+  await page.goto('/?token=query-secret');
+  await expect.poll(() => page.evaluate(() => window.testSockets.length)).toBe(1);
+  expect(page.url()).not.toContain('query-secret');
+  const protocols = await page.evaluate(() => window.testSockets[0].protocols);
+  expect(protocols).toEqual([VERSION_PROTOCOL, 'wideboi-token.cXVlcnktc2VjcmV0']);
+  await page.evaluate(() => window.testSockets[0].open());
+  await expect(page.locator('.toolbar')).toBeVisible();
+});
+
+test('persists query token in localStorage for subsequent visits without repeating it in the URL', async ({ page }) => {
+  await installMockWebSocket(page);
+  await page.goto('/?token=saved-secret');
+  await expect.poll(() => page.evaluate(() => window.testSockets.length)).toBe(1);
+  await page.evaluate(() => window.testSockets[0].open());
+  await expect(page.locator('.toolbar')).toBeVisible();
+
+  // Subsequent plain visit should pre-fill the stored token and send it on Connect.
+  await page.goto('/');
+  await expect(page.getByPlaceholder('Token (optional)')).toHaveValue('saved-secret');
+  await page.getByRole('button', { name: 'Connect' }).click();
+  await expect.poll(() => page.evaluate(() => window.testSockets.length)).toBe(1);
+  const protocols = await page.evaluate(() => window.testSockets[0].protocols);
+  expect(protocols).toEqual([VERSION_PROTOCOL, 'wideboi-token.c2F2ZWQtc2VjcmV0']);
+});
