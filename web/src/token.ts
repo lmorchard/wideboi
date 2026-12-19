@@ -20,3 +20,11 @@ export function consumeLinkToken(location: Location, history: History): string {
   }
   return token;
 }
+
+// Parse a positive numeric ?pane=<id> deep-link parameter from window.location.search.
+export function parseDeepLinkPane(search: string): number {
+  const raw = new URLSearchParams(search).get('pane');
+  if (!raw || !/^\d+$/.test(raw.trim())) return 0;
+  const id = Number(raw.trim());
+  return Number.isSafeInteger(id) && id > 0 ? id : 0;
+}

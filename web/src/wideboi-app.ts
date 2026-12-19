@@ -8,7 +8,7 @@ import { WideboiPane } from './wideboi-pane';
 import { cardLayout } from './card-layout';
 import { sendKeyboardInput, sendPasteInput, sendTextInput, sendWheelInput } from './input';
 import { KeyRouter, type KeyRouterAction } from './key-router';
-import { consumeLinkToken } from './token';
+import { consumeLinkToken, parseDeepLinkPane } from './token';
 import { RenderStats, formatSummary, statsEnabled } from './stats';
 import { MouseKind, MsgHistorySnapshot, MsgPaneMetadata, PaneStatus, VerbType, type ColumnData } from './gen/internal/protocol/wirepb/wideboi_pb';
 import { SearchController } from './search-controller';
@@ -177,6 +177,7 @@ export class WideboiApp extends LitElement {
   @state() private minColumnWidth: number = 20;
   @state() private maxColumnWidth: number = 4096;
   private pendingReveal = new Set<number>();
+  private pendingDeepLinkPane = 0;
   @state() private mobile = this.narrowMedia.matches;
   @state() private mobileDraft = '';
   @state() private mobileCtrl = false;
@@ -453,7 +454,7 @@ export class WideboiApp extends LitElement {
     
     this.setupKeyboard();
     this.setupMouse();
-    if (desktopSession) this.connectClient();
+    if (desktopSession || (this.pendingDeepLinkPane && this.token)) this.connectClient();
   }
 
   connectedCallback() {
@@ -462,8 +463,13 @@ export class WideboiApp extends LitElement {
       document.removeEventListener('visibilitychange', this.visibilityHandler);
       document.addEventListener('visibilitychange', this.visibilityHandler);
     }
-    if (typeof window !== 'undefined' && !this.token) {
-      this.token = consumeLinkToken(window.location, window.history);
+    if (typeof window !== 'undefined') {
+      if (!this.token) {
+        this.token = consumeLinkToken(window.location, window.history);
+      }
+      if (!this.pendingDeepLinkPane) {
+        this.pendingDeepLinkPane = parseDeepLinkPane(window.location.search);
+      }
     }
     this.applyTheme(this.themeId);
     if (this.paneStrip && !this.listeners) {
@@ -644,6 +650,19 @@ export class WideboiApp extends LitElement {
             layoutMode: this.layoutMode,
             mobile: this.mobile,
           });
+          if (this.pendingDeepLinkPane && this.activePanes.length > 0) {
+            const targetPane = this.pendingDeepLinkPane;
+            this.pendingDeepLinkPane = 0;
+            if (this.activePanes.includes(targetPane) && targetPane !== this.focusedPaneId) {
+              this.dispatchSession({
+                type: 'focusPane',
+                paneId: targetPane,
+                layoutMode: this.layoutMode,
+                mobile: this.mobile,
+              });
+              delete this.unseenDone[targetPane];
+            }
+          }
           const nextFocus = this.focusedPaneId;
           const focusChanged = nextFocus !== previousFocus;
           const transition = this.focusTransition;
