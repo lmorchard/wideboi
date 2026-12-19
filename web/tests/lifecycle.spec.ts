@@ -397,3 +397,89 @@ test('toolbar pane selector tabs display title, status glyphs, and focus state',
   await expect(tab4).toBeFocused();
   await expect(tab4).toHaveAttribute('aria-selected', 'true');
 });
+
+test('deep-links focus to ?pane=<id> on initial layoutSnapshot without overriding later manual focus', async ({ page }) => {
+  await installMockWebSocket(page);
+  await page.goto('/?session=project&pane=2#token=local-secret');
+  await expect.poll(() => page.evaluate(() => window.testSockets.length)).toBe(1);
+  await page.evaluate(() => window.testSockets[0].open());
+  await expect(page.locator('.toolbar')).toBeVisible();
+
+  const { serverBytes } = await import('./browser-fixture');
+  const snap = Array.from(serverBytes({
+    case: 'layoutSnapshot',
+    value: {
+      columns: [
+        { paneId: 1, width: 80 },
+        { paneId: 2, width: 80 },
+      ],
+      paneTitles: { 1: 'Pane One', 2: 'Pane Two' },
+    },
+  }));
+  await page.evaluate((bytes) => {
+    window.testSockets[0].message(new Uint8Array(bytes));
+  }, snap);
+
+  await expect(page.locator('wideboi-pane').nth(1)).toHaveAttribute('focused', '');
+
+  // Clicking pane 1 manually should stick even if another snapshot arrives.
+  await page.locator('wideboi-pane').nth(0).click();
+  await expect(page.locator('wideboi-pane').nth(0)).toHaveAttribute('focused', '');
+  await page.evaluate((bytes) => {
+    window.testSockets[0].message(new Uint8Array(bytes));
+  }, snap);
+  await expect(page.locator('wideboi-pane').nth(0)).toHaveAttribute('focused', '');
+});
+
+test('auto-connects and deep-links focus when ?pane=<id>&token=<token> is visited from web', async ({ page }) => {
+  await installMockWebSocket(page);
+  await page.goto('/?pane=2&token=web-secret');
+  await expect.poll(() => page.evaluate(() => window.testSockets.length)).toBe(1);
+  expect(page.url()).not.toContain('web-secret');
+  await page.evaluate(() => window.testSockets[0].open());
+  await expect(page.locator('.toolbar')).toBeVisible();
+
+  const { serverBytes } = await import('./browser-fixture');
+  const snap = Array.from(serverBytes({
+    case: 'layoutSnapshot',
+    value: {
+      columns: [
+        { paneId: 1, width: 80 },
+        { paneId: 2, width: 80 },
+      ],
+      paneTitles: { 1: 'Pane One', 2: 'Pane Two' },
+    },
+  }));
+  await page.evaluate((bytes) => {
+    window.testSockets[0].message(new Uint8Array(bytes));
+  }, snap);
+
+  await expect(page.locator('wideboi-pane').nth(1)).toHaveAttribute('focused', '');
+});
+
+test('auto-connects when ?token=<token> is passed in the query string without ?pane=', async ({ page }) => {
+  await installMockWebSocket(page);
+  await page.goto('/?token=query-secret');
+  await expect.poll(() => page.evaluate(() => window.testSockets.length)).toBe(1);
+  expect(page.url()).not.toContain('query-secret');
+  const protocols = await page.evaluate(() => window.testSockets[0].protocols);
+  expect(protocols).toEqual([VERSION_PROTOCOL, 'wideboi-token.cXVlcnktc2VjcmV0']);
+  await page.evaluate(() => window.testSockets[0].open());
+  await expect(page.locator('.toolbar')).toBeVisible();
+});
+
+test('persists query token in localStorage for subsequent visits without repeating it in the URL', async ({ page }) => {
+  await installMockWebSocket(page);
+  await page.goto('/?token=saved-secret');
+  await expect.poll(() => page.evaluate(() => window.testSockets.length)).toBe(1);
+  await page.evaluate(() => window.testSockets[0].open());
+  await expect(page.locator('.toolbar')).toBeVisible();
+
+  // Subsequent plain visit should pre-fill the stored token and send it on Connect.
+  await page.goto('/');
+  await expect(page.getByPlaceholder('Token (optional)')).toHaveValue('saved-secret');
+  await page.getByRole('button', { name: 'Connect' }).click();
+  await expect.poll(() => page.evaluate(() => window.testSockets.length)).toBe(1);
+  const protocols = await page.evaluate(() => window.testSockets[0].protocols);
+  expect(protocols).toEqual([VERSION_PROTOCOL, 'wideboi-token.c2F2ZWQtc2VjcmV0']);
+});
