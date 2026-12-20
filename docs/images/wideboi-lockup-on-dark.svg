@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="440" viewBox="0 0 1500 440" role="img" aria-labelledby="title desc">
+<title id="title">wideboi</title><desc id="desc">Three overlapping lime-outlined terminal columns beside the wideboi wordmark.</desc>
+<g transform="translate(0,-4) scale(.82,.82)"><g><g fill="#172128" stroke="#8CF52A" stroke-width="20" stroke-linejoin="round" stroke-linecap="round"><path d="M70 193 Q70 181 83 178 L222 198 L222 314 L83 334 Q70 336 70 323 Z"/></g>
+<g fill="#172128" stroke="#8CF52A" stroke-width="20" stroke-linejoin="round" stroke-linecap="round"><path d="M166 151 Q166 138 180 142 L329 178 L329 334 L180 370 Q166 374 166 361 Z"/></g>
+<g fill="#172128" stroke="#8CF52A" stroke-width="20" stroke-linejoin="round" stroke-linecap="round"><path d="M266 106 Q266 92 281 96 L438 136 Q452 140 452 154 L452 358 Q452 372 438 376 L281 416 Q266 420 266 406 Z"/></g></g></g>
+<text x="455" y="302" font-family="Arial Rounded MT Bold, Nunito, system-ui, sans-serif" font-size="250" font-weight="900" letter-spacing="-13" fill="#F1F6F2">wideboi</text>
+</svg>
