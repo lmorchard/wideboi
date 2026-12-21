@@ -33,6 +33,14 @@ import (
 //go:embed desktop-ui/manager.html
 var desktopUI embed.FS
 
+// desktopIcon is the brand symbol, used for the macOS Dock and About box. The
+// packaged .app ships the same art as a .icns built by
+// scripts/package-desktop-macos.sh; GTK4 dropped per-window icons, so a Linux
+// desktop entry would have to name the icon itself.
+//
+//go:embed assets/appicon.png
+var desktopIcon []byte
+
 const desktopBuild = true
 
 type desktopSession struct {
@@ -80,6 +88,7 @@ func runDesktop() error {
 	}
 	d.app = application.New(application.Options{
 		Name: "wideboi", Description: "Local wideboi sessions",
+		Icon:       desktopIcon,
 		ShouldQuit: d.shouldQuit,
 		OnShutdown: d.shutdown,
 	})

@@ -1,5 +1,10 @@
 # wideboi
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/wideboi-lockup-on-dark.svg">
+  <img src="docs/images/wideboi-lockup-on-light.svg" alt="wideboi — three overlapping lime-outlined terminal columns beside the wideboi wordmark" width="560">
+</picture>
+
 wideboi is a horizontal scrolling tiling overlapping terminal multiplexer for wide monitors.
 
 But, it's also got a web UI, because sometimes you need to check your wideboi from a smol phone or laptop.
