@@ -31,6 +31,13 @@ type clientState struct {
 	paneUnreads         map[int]bool
 	clientScrollGens    map[int]uint64
 	paneSbLens          map[int]int
+
+	// followPane, followOffset and followSet are this client's last
+	// follow report: the pane it focuses and that pane's scroll offset.
+	// Used only while it has followers; see follow.go.
+	followPane   int
+	followOffset int
+	followSet    bool
 }
 
 // newClientState constructs an initialized clientState with allocated maps.
@@ -119,8 +126,12 @@ func (s *Server) SetRemoteTransport(tp transport.Transport, remote bool) {
 }
 
 // removeTransportLocked removes tp from the broadcast set and deletes its per-client state.
-func (s *Server) removeTransportLocked(tp transport.Transport) {
+// It returns the follow-mode notices the caller must send once s.mu is
+// released: a follower's leader hears its count drop, and a leader's
+// followers hear that it left.
+func (s *Server) removeTransportLocked(tp transport.Transport) []followMsg {
 	s.removeEventSubscriberLocked(tp)
+	followOut := s.dropFollowLocked(tp)
 	out := make([]transport.Transport, 0, len(s.transports))
 	for _, t := range s.transports {
 		if t != tp {
@@ -179,6 +190,7 @@ func (s *Server) removeTransportLocked(tp transport.Transport) {
 			s.statusWaiters[paneID] = filtered
 		}
 	}
+	return followOut
 }
 
 // dropClient removes tp from the broadcast set and closes it. It reports
@@ -186,12 +198,17 @@ func (s *Server) removeTransportLocked(tp transport.Transport) {
 func (s *Server) dropClient(ctx context.Context, tp transport.Transport) (wasOwner bool) {
 	s.mu.Lock()
 	attached := s.isAttachedLocked(tp)
-	s.removeTransportLocked(tp)
+	followOut := s.removeTransportLocked(tp)
 	if tp == s.owner {
 		s.owner = nil
 		wasOwner = true
 	}
 	s.mu.Unlock()
+	for _, fm := range followOut {
+		if fm.tp != nil {
+			fm.tp.SendServer(ctx, fm.msg)
+		}
+	}
 	// Broadcast layout outside the lock to push the resized panes to remaining clients,
 	// but only if the disconnected peer had attached (not a status query or probe).
 	if attached {

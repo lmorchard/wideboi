@@ -233,7 +233,35 @@ message ServerMessage {
     MsgShowClipboardResponse show_clipboard_response = 27;
     MsgEvent event = 28;
     MsgMovePaneResponse move_pane_response = 29;
+    MsgFollowState follow_state = 30;
+    MsgFollowInfo follow_info = 31;
   }
+}
+
+// MsgFollow asks the server to mirror another client's focus and scroll.
+// leader_id 0 stops following.
+message MsgFollow { int32 leader_id = 1; }
+
+// MsgFollowState tells a follower which client it mirrors. leader_id 0
+// means it is not following; leader_pane is the leader's last reported
+// focused pane, or 0 when unknown.
+message MsgFollowState {
+  int32 leader_id = 1;
+  int32 leader_pane = 2;
+  string error = 3;
+}
+
+// MsgFollowInfo tells a client how many clients follow it. A client
+// reports its focus and scroll only while this is above zero.
+message MsgFollowInfo { int32 followers = 1; }
+
+// MsgFollowReport carries a leader's focused pane and that pane's
+// scroll offset to its followers. scroll_set separates offset 0 from
+// "the leader has no offset to report".
+message MsgFollowReport {
+  int32 pane_id = 1;
+  int32 scroll_offset = 2;
+  bool scroll_set = 3;
 }
 
 // One entry in a subscription stream. type selects which of the other
@@ -359,6 +387,8 @@ message ClientMessage {
     MsgShowClipboardRequest show_clipboard_request = 28;
     MsgSubscribe subscribe = 29;
     MsgMovePaneRequest move_pane_request = 30;
+    MsgFollow follow = 31;
+    MsgFollowReport follow_report = 32;
   }
 }
 

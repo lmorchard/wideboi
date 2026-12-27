@@ -86,6 +86,12 @@ func MarshalClient(msg any) ([]byte, error) {
 				PaneId: int32(m.PaneID),
 			},
 		}
+	case MsgFollow:
+		env.Msg = &wirepb.ClientMessage_Follow{Follow: &wirepb.MsgFollow{LeaderId: int32(m.LeaderID)}}
+	case MsgFollowReport:
+		env.Msg = &wirepb.ClientMessage_FollowReport{FollowReport: &wirepb.MsgFollowReport{
+			PaneId: int32(m.PaneID), ScrollOffset: int32(m.ScrollOffset), ScrollSet: m.ScrollSet,
+		}}
 	case MsgMovePaneRequest:
 		env.Msg = &wirepb.ClientMessage_MovePaneRequest{
 			MovePaneRequest: &wirepb.MsgMovePaneRequest{
@@ -219,6 +225,14 @@ func UnmarshalClient(data []byte) (any, error) {
 	case *wirepb.ClientMessage_PipePaneRequest:
 		return MsgPipePaneRequest{
 			PaneID: int(m.PipePaneRequest.PaneId),
+		}, nil
+	case *wirepb.ClientMessage_Follow:
+		return MsgFollow{LeaderID: int(m.Follow.LeaderId)}, nil
+	case *wirepb.ClientMessage_FollowReport:
+		return MsgFollowReport{
+			PaneID:       int(m.FollowReport.PaneId),
+			ScrollOffset: int(m.FollowReport.ScrollOffset),
+			ScrollSet:    m.FollowReport.ScrollSet,
 		}, nil
 	case *wirepb.ClientMessage_MovePaneRequest:
 		return MsgMovePaneRequest{
@@ -434,6 +448,12 @@ func MarshalServer(msg any) ([]byte, error) {
 				Error:  validUTF8(m.Error),
 			},
 		}
+	case MsgFollowState:
+		env.Msg = &wirepb.ServerMessage_FollowState{FollowState: &wirepb.MsgFollowState{
+			LeaderId: int32(m.LeaderID), LeaderPane: int32(m.LeaderPane), Error: validUTF8(m.Error),
+		}}
+	case MsgFollowInfo:
+		env.Msg = &wirepb.ServerMessage_FollowInfo{FollowInfo: &wirepb.MsgFollowInfo{Followers: int32(m.Followers)}}
 	case MsgMovePaneResponse:
 		env.Msg = &wirepb.ServerMessage_MovePaneResponse{
 			MovePaneResponse: &wirepb.MsgMovePaneResponse{
@@ -737,6 +757,14 @@ func UnmarshalServer(data []byte) (any, error) {
 			Closed: m.PipePaneResponse.Closed,
 			Error:  m.PipePaneResponse.Error,
 		}, nil
+	case *wirepb.ServerMessage_FollowState:
+		return MsgFollowState{
+			LeaderID:   int(m.FollowState.LeaderId),
+			LeaderPane: int(m.FollowState.LeaderPane),
+			Error:      m.FollowState.Error,
+		}, nil
+	case *wirepb.ServerMessage_FollowInfo:
+		return MsgFollowInfo{Followers: int(m.FollowInfo.Followers)}, nil
 	case *wirepb.ServerMessage_MovePaneResponse:
 		return MsgMovePaneResponse{
 			PaneID:       int(m.MovePaneResponse.PaneId),

@@ -3,6 +3,7 @@ package client
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/lmorchard/wideboi/internal/client/compose"
@@ -103,6 +104,24 @@ func (c *Client) drawNormalStatusBarLocked(scr uv.Screen, budget, y int) {
 		}
 		c.writeBadgeLocked(scr, span.startX, y, span.paneID, span.isFocus, span.status)
 		x = span.startX + span.width
+	}
+
+	// Follow mode: what this client mirrors, or how many mirror it. A
+	// follower's manual navigation clears this, which is the notice the
+	// status bar owes (#329); flashLocked adds a short-lived line.
+	if tag := c.followTagLocked(); tag != "" {
+		if x+1+runeLen(tag) <= budget {
+			compose.WriteStyled(scr, x+1, y, tag, c.theme.Dim)
+			x += 1 + runeLen(tag)
+		}
+	}
+	if c.statusFlash != "" && time.Now().Before(c.statusFlashUntil) {
+		if x+1+runeLen(c.statusFlash) <= budget {
+			compose.WriteStyled(scr, x+1, y, c.statusFlash, c.theme.Dim)
+			x += 1 + runeLen(c.statusFlash)
+		}
+	} else if c.statusFlash != "" {
+		c.statusFlash = ""
 	}
 
 	// Scroll indicator if focused pane is scrolled

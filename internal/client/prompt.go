@@ -67,6 +67,9 @@ func (c *Client) PromptCommit(ctx context.Context, inv commands.Invocation) erro
 	if line == "" {
 		return nil
 	}
+	if handled, err := c.RunLocalCommand(ctx, line); handled {
+		return err
+	}
 	return commands.DefaultRegistry.Execute(ctx, inv, line)
 }
 

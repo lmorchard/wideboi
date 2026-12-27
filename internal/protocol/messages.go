@@ -682,6 +682,44 @@ type MsgMovePaneResponse struct {
 	Error        string `json:"error,omitempty"`
 }
 
+// FollowFirstActive is the LeaderID that asks the server to follow the
+// first attached client other than the requester, for `attach --follow`
+// with no id. It is distinct from 0, which stops following.
+const FollowFirstActive = -1
+
+// MsgFollow asks the server to mirror another client's focus and scroll.
+// LeaderID 0 stops following; FollowFirstActive asks for the first
+// attached client other than the requester (#329).
+type MsgFollow struct {
+	LeaderID int `json:"leader_id,omitempty"`
+}
+
+// MsgFollowState tells a follower which client it mirrors. LeaderID 0
+// means it is not following. LeaderPane is the leader's last reported
+// focused pane, or 0 when unknown. Error explains why a request did not
+// start a follow.
+type MsgFollowState struct {
+	LeaderID   int    `json:"leader_id,omitempty"`
+	LeaderPane int    `json:"leader_pane,omitempty"`
+	Error      string `json:"error,omitempty"`
+}
+
+// MsgFollowInfo tells a client how many clients follow it. A client
+// reports its focus and scroll only while this is above zero, so a
+// session with no followers carries no follow traffic.
+type MsgFollowInfo struct {
+	Followers int `json:"followers"`
+}
+
+// MsgFollowReport carries a leader's focused pane and that pane's scroll
+// offset to its followers. ScrollSet separates offset 0 from "no offset
+// to report".
+type MsgFollowReport struct {
+	PaneID       int  `json:"pane_id"`
+	ScrollOffset int  `json:"scroll_offset,omitempty"`
+	ScrollSet    bool `json:"scroll_set,omitempty"`
+}
+
 // MsgSetPaneStatusRequest asks the server to set or clear an explicit status override on a pane.
 type MsgSetPaneStatusRequest struct {
 	PaneID int        `json:"pane_id"`

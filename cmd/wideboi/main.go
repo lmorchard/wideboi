@@ -12,6 +12,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -70,6 +71,45 @@ type cliOptions struct {
 	// checkpoint on disk instead of launching a fresh layout. Internal:
 	// see runServerWith and resumeArgs.
 	resumeCheckpoint bool
+	// follow is attach --follow[=ID]; followReadOnly is --read-only,
+	// which needs --follow. Both are client-local (#329).
+	follow         followFlag
+	followReadOnly bool
+}
+
+// followFlag parses --follow and --follow=ID. Bare --follow asks the
+// server for the first other attached client; =ID names one, from
+// `wideboi status`. It is a boolean flag so --follow does not swallow
+// the following subcommand.
+type followFlag struct {
+	set bool
+	id  int
+}
+
+func (f *followFlag) String() string {
+	if !f.set {
+		return ""
+	}
+	if f.id == 0 {
+		return "first"
+	}
+	return strconv.Itoa(f.id)
+}
+
+func (f *followFlag) IsBoolFlag() bool { return true }
+
+func (f *followFlag) Set(s string) error {
+	switch s {
+	case "", "true":
+		f.set, f.id = true, 0
+		return nil
+	}
+	id, err := strconv.Atoi(s)
+	if err != nil || id <= 0 {
+		return fmt.Errorf("want a positive client id from `wideboi status`, got %q", s)
+	}
+	f.set, f.id = true, id
+	return nil
 }
 
 func newFlagSet(opts *cliOptions) *flag.FlagSet {
@@ -102,6 +142,8 @@ func newFlagSet(opts *cliOptions) *flag.FlagSet {
 	fs.BoolVar(&opts.flags.TrustProject, "trust-project", false, "trust project configuration (.wideboi.toml) to execute commands and security settings")
 	fs.IntVar(&opts.ownerFD, "owner-fd", -1, "internal: inherited owner connection")
 	fs.BoolVar(&opts.resumeCheckpoint, "resume-checkpoint", false, "internal: rebuild the session from its checkpoint")
+	fs.Var(&opts.follow, "follow", "attach and mirror another client's focus and scroll: --follow for the first other client, --follow=ID for one")
+	fs.BoolVar(&opts.followReadOnly, "read-only", false, "with --follow: observe without sending input")
 	fs.BoolVar(&opts.showVer, "v", false, "display version and build information")
 	fs.BoolVar(&opts.showVer, "version", false, "display version and build information")
 	fs.BoolVar(&opts.showHelp, "h", false, "show help and usage information")
@@ -158,6 +200,12 @@ func parseCLI(args []string) (cliOptions, error) {
 
 	if err := fs.Parse(flagArgs); err != nil {
 		return opts, err
+	}
+	if opts.followReadOnly && !opts.follow.set {
+		return opts, fmt.Errorf("--read-only applies to a follow; pass --follow[=ID] too")
+	}
+	if opts.follow.set && opts.subcommand != "" && opts.subcommand != "attach" {
+		return opts, fmt.Errorf("--follow applies to attach; drop the %q subcommand or the flag", opts.subcommand)
 	}
 	if opts.subcommand == "version" {
 		opts.showVer = true
@@ -273,6 +321,10 @@ Flags:
       --host-status <mode>
                          Report the focused pane's status to the host terminal with
                          OSC 7501 for rich tab content: auto (default), off
+      --follow[=<id>]    With attach: mirror another client's focus and scroll.
+                         Without an id, follow the first other attached client
+                         (ids come from "wideboi status")
+      --read-only        With --follow: observe without sending input
   -v, --version          Print version and exit
   -h, --help             Show this help text and exit
 
@@ -370,6 +422,9 @@ func main() {
 	if err != nil {
 		fatal(err)
 	}
+	cfg.FollowSet = opts.follow.set
+	cfg.FollowID = opts.follow.id
+	cfg.FollowReadOnly = opts.followReadOnly
 
 	switch opts.subcommand {
 	case "server":
@@ -1143,6 +1198,16 @@ func runClient(cfg config.Config, bindings []keys.Binding, conn net.Conn, server
 	rt := &router{prefix: cfg.Prefix, detachable: true, bindings: bindings}
 
 	cli.Attach(ctx)
+	// Follow after attach on the same connection: the server records the
+	// follow against this client, so a separate command connection
+	// cannot start it for us (#329).
+	if cfg.FollowSet {
+		leader := cfg.FollowID
+		if leader == 0 {
+			leader = protocol.FollowFirstActive
+		}
+		cli.Follow(ctx, leader, cfg.FollowReadOnly)
+	}
 
 	var frame *time.Ticker
 	defer func() {

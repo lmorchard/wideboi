@@ -72,7 +72,17 @@ type Client struct {
 	theme              Theme
 	notifications      string
 	onNotification     func(title, msg string)
-	hostStatus         hostStatusState
+	// Follow mode (#329): the leader this client mirrors (0 = none),
+	// a request not yet answered, how many clients mirror this one,
+	// and whether the follow suppresses input.
+	followLeader     int
+	followRequested  int
+	followLeaderPane int
+	followers        int
+	followReadOnly   bool
+	statusFlash      string
+	statusFlashUntil time.Time
+	hostStatus       hostStatusState
 	// mouseTracking is which panes' children have asked for mouse
 	// events, from MsgPaneUpdate. grab is a drag being forwarded to one.
 	mouseTracking map[int]bool
@@ -275,6 +285,26 @@ func (c *Client) HandleServerMsg(msg transport.ServerMessage) {
 	case protocol.MsgHistorySnapshot:
 		if scroll := c.applyHistoryLocked(m); scroll != nil {
 			toSend = append(toSend, *scroll)
+		}
+	case protocol.MsgFollowState:
+		c.applyFollowStateLocked(m)
+	case protocol.MsgFollowInfo:
+		c.followers = m.Followers
+		if m.Followers > 0 {
+			c.reportFollowLocked(&toSend)
+		}
+	}
+	// A leader's scroll offset is server-side, so the report follows the
+	// pane update that carries it; reporting before would send the old
+	// offset.
+	switch m := msg.(type) {
+	case protocol.MsgPaneUpdate:
+		if m.PaneID == c.focusPaneID {
+			c.reportFollowLocked(&toSend)
+		}
+	case protocol.MsgPanePatch:
+		if m.PaneID == c.focusPaneID {
+			c.reportFollowLocked(&toSend)
 		}
 	}
 }
@@ -674,10 +704,18 @@ func truncateRunes(s string, n int) string {
 }
 
 // SendVerb forwards a layout action request to the server, appending the currently focused pane.
+// The focus verbs are navigation: they stop a follow, and a leader
+// reports the new focus (#329).
 func (c *Client) SendVerb(ctx context.Context, v protocol.VerbType) {
 	var msg transport.ClientMessage
+	var out []transport.ClientMessage
 
 	c.mu.Lock()
+	navigates := v == protocol.VerbFocusLeft || v == protocol.VerbFocusRight ||
+		v == protocol.VerbFocusLast || v == protocol.VerbSmartJump
+	if navigates {
+		c.breakFollowLocked(&out)
+	}
 	switch v {
 	case protocol.VerbFocusLeft:
 		c.strip.FocusLeft()
@@ -734,10 +772,16 @@ func (c *Client) SendVerb(ctx context.Context, v protocol.VerbType) {
 		focused := c.focusPaneID
 		msg = protocol.MsgVerb{Verb: v, PaneID: focused}
 	}
+	if navigates {
+		c.reportFollowLocked(&out)
+	}
 	c.mu.Unlock()
 
 	if msg != nil {
 		c.transport.SendClient(ctx, msg)
+	}
+	for _, m := range out {
+		c.transport.SendClient(ctx, m)
 	}
 }
 
@@ -798,11 +842,13 @@ func (c *Client) smartJumpTargetLocked() int {
 }
 
 // FocusColumn focuses the n'th column from the left, or the rightmost
-// for keys.LastColumn.
+// for keys.LastColumn. A manual focus change stops follow mode, so the
+// mirror is not silently undone by the leader's next report.
 func (c *Client) FocusColumn(ctx context.Context, n int) {
+	var out []transport.ClientMessage
 	c.mu.Lock()
-	defer c.mu.Unlock()
 	ids := c.strip.PaneIDs()
+	c.breakFollowLocked(&out)
 
 	i := n - 1
 	if n == keys.LastColumn {
@@ -813,12 +859,23 @@ func (c *Client) FocusColumn(ctx context.Context, n int) {
 		c.focusPaneID = ids[i]
 		c.markSeenLocked(c.focusPaneID)
 		c.updatePlacementsLocked()
+		c.reportFollowLocked(&out)
+	}
+	c.mu.Unlock()
+	for _, msg := range out {
+		c.transport.SendClient(ctx, msg)
 	}
 }
 
 // SendKey forwards a decoded key event for the focused pane to the server.
+// A read-only follower drops it: observing must not drive the session.
 func (c *Client) SendKey(ctx context.Context, k uv.KeyEvent) {
 	c.mu.Lock()
+	if c.readOnlyFollowingLocked() {
+		c.flashLocked("read-only follow: input ignored")
+		c.mu.Unlock()
+		return
+	}
 	focusedID := c.focusPaneID
 	c.pendingReveal[focusedID] = true
 	c.revealCursorLocked(focusedID)
@@ -832,6 +889,10 @@ func (c *Client) SendKey(ctx context.Context, k uv.KeyEvent) {
 // SendInput forwards raw input bytes (e.g. typed text) for the focused pane to the server.
 func (c *Client) SendInput(ctx context.Context, data []byte) {
 	c.mu.Lock()
+	if c.readOnlyFollowingLocked() {
+		c.mu.Unlock()
+		return
+	}
 	focusedID := c.focusPaneID
 	c.pendingReveal[focusedID] = true
 	c.revealCursorLocked(focusedID)
@@ -845,6 +906,10 @@ func (c *Client) SendInput(ctx context.Context, data []byte) {
 // SendPaste forwards raw pasted bytes for the focused pane to the server with bracketed paste intent.
 func (c *Client) SendPaste(ctx context.Context, data []byte) {
 	c.mu.Lock()
+	if c.readOnlyFollowingLocked() {
+		c.mu.Unlock()
+		return
+	}
 	focusedID := c.focusPaneID
 	c.pendingReveal[focusedID] = true
 	c.revealCursorLocked(focusedID)
@@ -856,13 +921,24 @@ func (c *Client) SendPaste(ctx context.Context, data []byte) {
 }
 
 // SendScroll requests a scrollback offset delta for the focused pane.
+// Scrolling is navigation: it stops a follow, and a read-only follower
+// cannot scroll at all.
 func (c *Client) SendScroll(ctx context.Context, delta int) {
+	var out []transport.ClientMessage
 	c.mu.Lock()
+	if c.readOnlyFollowingLocked() {
+		c.mu.Unlock()
+		return
+	}
+	c.breakFollowLocked(&out)
 	focusedID := c.focusPaneID
 	c.mu.Unlock()
 
 	if focusedID > 0 {
-		c.transport.SendClient(ctx, protocol.MsgScroll{PaneID: focusedID, Delta: delta})
+		out = append(out, protocol.MsgScroll{PaneID: focusedID, Delta: delta})
+	}
+	for _, msg := range out {
+		c.transport.SendClient(ctx, msg)
 	}
 }
 
@@ -885,6 +961,12 @@ func (c *Client) SendResize(ctx context.Context, cols, rows int) {
 
 // SendSplit requests the server to spawn a new pane.
 func (c *Client) SendSplit(ctx context.Context, cmd, cwd string, afterPaneID int, keep bool) {
+	c.mu.Lock()
+	readOnly := c.readOnlyFollowingLocked()
+	c.mu.Unlock()
+	if readOnly {
+		return
+	}
 	c.transport.SendClient(ctx, protocol.MsgSplitRequest{
 		Command:     cmd,
 		Cwd:         cwd,

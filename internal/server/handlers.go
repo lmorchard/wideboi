@@ -87,6 +87,7 @@ type msgEffects struct {
 	pendingStatusWaiters []pendingStatusResponse
 	webReq               *protocol.MsgWebServerControlRequest
 	moveReq              *protocol.MsgMovePaneRequest
+	followMsgs           []followMsg
 
 	detachClient   bool
 	shutdownServer bool
@@ -246,6 +247,10 @@ func (s *Server) handleClientMsg(ctx context.Context, tp transport.Transport, ms
 		eff = s.handleWebServerControlRequestLocked(tp, m)
 	case protocol.MsgMovePaneRequest:
 		eff = s.handleMovePaneRequestLocked(tp, m)
+	case protocol.MsgFollow:
+		eff = s.handleFollowLocked(tp, m)
+	case protocol.MsgFollowReport:
+		eff = s.handleFollowReportLocked(tp, m)
 	}
 
 	if tp != nil && eff.createdPaneID != 0 {
@@ -1191,6 +1196,11 @@ func (s *Server) applyEffects(ctx context.Context, tp transport.Transport, eff m
 		return false
 	}
 
+	for _, fm := range eff.followMsgs {
+		if fm.tp != nil {
+			fm.tp.SendServer(ctx, fm.msg)
+		}
+	}
 	if eff.sendConfirm != nil && tp != nil {
 		tp.SendServer(ctx, eff.sendConfirm.await())
 	}

@@ -51,4 +51,6 @@ package protocol
 // changed, and tail on send, for verified answers (#419).
 // 35 adds MsgMovePaneRequest/Response for moving a live pane between
 // sessions (#257).
-const Version uint32 = 35
+// 36 adds MsgFollow, MsgFollowState, MsgFollowInfo and MsgFollowReport
+// for optional follow/mirror mode between clients (#329).
+const Version uint32 = 36

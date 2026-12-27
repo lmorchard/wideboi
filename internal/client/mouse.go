@@ -67,6 +67,18 @@ func (c *Client) HandleMouse(ctx context.Context, ev uv.MouseEvent) string {
 		c.mu.Unlock()
 		return ""
 	}
+	// A read-only follower observes: pointer input would drive the
+	// session and desync the mirror. Motion stays silent; a click or
+	// wheel says why nothing happened (#329).
+	if c.readOnlyFollowingLocked() {
+		switch ev.(type) {
+		case uv.MouseMotionEvent:
+		default:
+			c.flashLocked("read-only follow: mouse ignored")
+		}
+		c.mu.Unlock()
+		return ""
+	}
 	m := ev.Mouse()
 	pt := image.Pt(m.X, m.Y)
 
@@ -109,10 +121,7 @@ func (c *Client) HandleMouse(ctx context.Context, ev uv.MouseEvent) string {
 		if p == nil {
 			if m.Button == uv.MouseLeft && pt.Y == c.rows-1 && (!c.controlMode || c.rows >= 3) {
 				if id := c.statusBarBadgeAtLocked(pt.X); id > 0 && id != c.focusPaneID {
-					c.strip.FocusPaneID(id)
-					c.focusPaneID = c.strip.FocusedPaneID()
-					c.markSeenLocked(c.focusPaneID)
-					c.updatePlacementsLocked()
+					c.focusUserLocked(id, &out)
 				}
 			}
 			break
@@ -152,10 +161,7 @@ func (c *Client) HandleMouse(ctx context.Context, ev uv.MouseEvent) string {
 		// Headers, slivers and tracking children cannot start a
 		// selection, so there is nothing to wait for.
 		if unfocused {
-			c.strip.FocusPaneID(p.PaneID)
-			c.focusPaneID = c.strip.FocusedPaneID()
-			c.markSeenLocked(c.focusPaneID)
-			c.updatePlacementsLocked()
+			c.focusUserLocked(p.PaneID, &out)
 		}
 
 	case uv.MouseMotionEvent:
@@ -174,10 +180,7 @@ func (c *Client) HandleMouse(ctx context.Context, ev uv.MouseEvent) string {
 			// A click, not a drag. Copying one character on every
 			// click-to-focus would clobber the clipboard constantly.
 			if c.sel.focusOnClick {
-				c.strip.FocusPaneID(c.sel.paneID)
-				c.focusPaneID = c.strip.FocusedPaneID()
-				c.markSeenLocked(c.focusPaneID)
-				c.updatePlacementsLocked()
+				c.focusUserLocked(c.sel.paneID, &out)
 			}
 			c.sel = nil
 		case c.lastRenderedScreen != nil:
@@ -195,6 +198,9 @@ func (c *Client) HandleMouse(ctx context.Context, ev uv.MouseEvent) string {
 			g := mouseGrab{paneID: p.PaneID, dst: p.Dst, src: p.Src.Min}
 			out = append(out, protocol.EncodeMouse(p.PaneID, ev, c.mouseLocalLocked(g, pt)))
 		default:
+			// Wheel scrolling is navigation, so it stops a follow the
+			// same way the scroll keys do.
+			c.breakFollowLocked(&out)
 			switch m.Button {
 			case uv.MouseWheelUp:
 				out = append(out, protocol.MsgScroll{PaneID: p.PaneID, Delta: wheelStep})
