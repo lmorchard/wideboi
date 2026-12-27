@@ -119,6 +119,7 @@ wideboi -L project-a
 wideboi ls
 # project-a  detached   https://127.0.0.1:8080
 # scratch    1 client   -
+# build      [dead, resurrectable]  -
 
 # Stop the session named "project-a"
 wideboi -L project-a kill-session
@@ -129,7 +130,26 @@ Session naming rules:
 - You can set a default session name with the `WIDEBOI_SESSION` environment variable or the `session = "<name>"` setting in your configuration file.
 - The default socket path is `$TMPDIR/wideboi-<uid>/<name>.sock`.
 - To specify an explicit socket file path, pass `-s <path>`. You cannot combine `-L` and `-s`.
-- The `ls` command lists sessions stored in the default runtime directory.
+- The `ls` command lists sessions stored in the default runtime directory, then any session that is not running but left a saved layout behind.
+
+#### Resurrecting a Session
+
+A named session saves its layout -- columns, widths, pane titles, and each pane's working directory -- every couple of seconds while it runs. The file lives under `$XDG_STATE_HOME/wideboi/sessions/<name>.json` (`~/.local/state/wideboi/sessions` by default), so it survives a reboot, a battery that ran out, or a `kill -9` of the server.
+
+When the session is not running and that file is valid, `wideboi -L <name>` and `wideboi -L <name> attach` rebuild the layout with fresh shells in the saved directories:
+
+```bash
+# The machine rebooted; the session is gone but its layout is on disk
+wideboi -L project-a attach
+
+# The same goes for starting the session again
+wideboi -L project-a
+
+# Discard the saved layout, so the next start begins fresh
+wideboi -L project-a forget
+```
+
+What comes back is the layout, not the processes: running commands exit with the machine, and scrollback is not saved. A shell that never reported its working directory with OSC 7 is reopened in the directory it was started in. `forget` refuses while the session is running, because the server would write the file straight back.
 
 ### Nested Sessions (Wideboi-in-Wideboi)
 
