@@ -66,6 +66,10 @@ type cliOptions struct {
 	// ownerFD is the inherited connection a spawning plain wideboi owns
 	// this server through, or -1. Internal: see spawnServer.
 	ownerFD int
+	// resumeCheckpoint makes a server rebuild its session from the
+	// checkpoint on disk instead of launching a fresh layout. Internal:
+	// see runServerWith and resumeArgs.
+	resumeCheckpoint bool
 }
 
 func newFlagSet(opts *cliOptions) *flag.FlagSet {
@@ -97,6 +101,7 @@ func newFlagSet(opts *cliOptions) *flag.FlagSet {
 	fs.StringVar(&opts.flags.HostStatus, "host-status", "", "host terminal status via OSC 7501: auto (default), off")
 	fs.BoolVar(&opts.flags.TrustProject, "trust-project", false, "trust project configuration (.wideboi.toml) to execute commands and security settings")
 	fs.IntVar(&opts.ownerFD, "owner-fd", -1, "internal: inherited owner connection")
+	fs.BoolVar(&opts.resumeCheckpoint, "resume-checkpoint", false, "internal: rebuild the session from its checkpoint")
 	fs.BoolVar(&opts.showVer, "v", false, "display version and build information")
 	fs.BoolVar(&opts.showVer, "version", false, "display version and build information")
 	fs.BoolVar(&opts.showHelp, "h", false, "show help and usage information")
@@ -137,7 +142,7 @@ func parseCLI(args []string) (cliOptions, error) {
 			opts.globalArgs = append([]string(nil), flagArgs...)
 			break
 		}
-		if opts.subcommand == "" && (arg == "server" || arg == "attach" || arg == "kill-session" || arg == "status" || arg == "cleanup" || arg == "version" || arg == "help" || arg == "desktop") {
+		if opts.subcommand == "" && (arg == "server" || arg == "attach" || arg == "kill-session" || arg == "forget" || arg == "status" || arg == "cleanup" || arg == "version" || arg == "help" || arg == "desktop") {
 			opts.subcommand = arg
 			continue
 		}
@@ -168,7 +173,9 @@ func printHelp(w io.Writer) {
   wideboi [flags]            Start a session in the background and attach to it,
                              or attach to the one already running
   wideboi [flags] server     Start a background server listening on socket
-  wideboi [flags] attach     Attach a client to a running server
+  wideboi [flags] attach     Attach a client to a running server, or
+                             resurrect the session from its saved layout
+                             when the server is gone
   wideboi [flags] kill-session
                              End the session: close every pane and stop the server
   wideboi [flags] status [--json] [--tail N] [--classify]
@@ -222,8 +229,11 @@ func printHelp(w io.Writer) {
                              without closing panes or dropping processes
   wideboi [flags] web [status|start|stop]
                              Manage session web server (query status, start, or stop)
+  wideboi forget [session]   Delete a session's saved layout, so the next
+                             attach starts fresh instead of resurrecting it
   wideboi cleanup            Remove logs and sockets from dead sessions
-  wideboi ls                 List running sessions (alias: list-sessions)
+  wideboi ls                 List running sessions and sessions that are
+                             dead but resurrectable (alias: list-sessions)
   wideboi desktop            Open the local desktop session manager (desktop build)
   wideboi version            Display version information
   wideboi help               Show this help text
@@ -363,7 +373,7 @@ func main() {
 
 	switch opts.subcommand {
 	case "server":
-		if err := runServer(cfg, opts.ownerFD); errors.Is(err, transport.ErrSessionTaken) {
+		if err := runServerWith(cfg, opts.ownerFD, opts.resumeCheckpoint); errors.Is(err, transport.ErrSessionTaken) {
 			fmt.Fprintln(os.Stderr, "wideboi:", err)
 			os.Exit(exitSessionTaken)
 		} else {
@@ -373,6 +383,8 @@ func main() {
 		fatal(runAttach(cfg, bindings))
 	case "kill-session":
 		fatal(runKillSession(cfg))
+	case "forget":
+		fatal(runForget(cfg, opts.subcommandArgs, os.Stdout))
 	case "upgrade-server":
 		if len(opts.subcommandArgs) < 1 {
 			fatal(fmt.Errorf("usage: wideboi upgrade-server <path-to-new-binary>"))
@@ -493,7 +505,13 @@ func fatal(err error) {
 // runServer serves the session on cfg.Socket. ownerFD, when not -1, is
 // the inherited connection of the plain wideboi that spawned this
 // server and owns the session; see spawnServer.
-func runServer(cfg config.Config, ownerFD int) (retErr error) {
+func runServer(cfg config.Config, ownerFD int) error {
+	return runServerWith(cfg, ownerFD, false)
+}
+
+// runServerWith is runServer with the internal resume flag: rebuild the
+// session from its checkpoint instead of launching a fresh layout.
+func runServerWith(cfg config.Config, ownerFD int, resumeCheckpoint bool) (retErr error) {
 	f, _ := logger.Init(logger.Path(cfg.Socket, "server"), cfg.LogLevel, true)
 	if f != nil {
 		defer f.Close()
@@ -551,11 +569,24 @@ func runServer(cfg config.Config, ownerFD int) (retErr error) {
 
 	srv := server.NewServer(ownerConn, cfg.Shell, cwd)
 	srv.SetSession(cfg.Session, cfg.Socket)
+	if path := config.SessionCheckpointPath(cfg.Session); path != "" {
+		srv.SetCheckpointPath(path)
+	}
 	// Sampled first: RestoreState unsets it.
 	restored := os.Getenv("WIDEBOI_RESTORE_STATE") != ""
 	if err := server.RestoreState(srv); err != nil {
 		slog.Error("failed to restore state after upgrade", "err", err)
 		return fmt.Errorf("failed to restore state after upgrade: %w", err)
+	}
+	// An upgrade carries live processes and wins over a checkpoint,
+	// which carries none. Only one of them can describe the layout.
+	if resumeCheckpoint && !restored {
+		if err := resumeFromCheckpoint(srv, cfg.Session); err != nil {
+			// Reported, not fatal: a checkpoint that will not load is a
+			// stale file, and the user asked for a session, not a file.
+			slog.Warn("cannot resurrect session; starting fresh", "session", cfg.Session, "err", err)
+			fmt.Fprintf(os.Stderr, "wideboi: cannot resurrect session %q, starting fresh: %v\n", cfg.Session, err)
+		}
 	}
 
 	srv.SetMacros(cfg.ResolvedMacros())
@@ -833,12 +864,22 @@ func runKillSession(cfg config.Config) error {
 	return nil
 }
 
+// runAttach attaches to the session at cfg.Socket. A session that is not
+// running but left a valid checkpoint is resurrected first: attaching to
+// a rebooted machine should give the layout back, not an error.
 func runAttach(cfg config.Config, bindings []keys.Binding) error {
 	conn, err := net.Dial("unix", cfg.Socket)
-	if err != nil {
+	if err == nil {
+		return runClient(cfg, bindings, conn, nil)
+	}
+	if _, ok, cpErr := resumableCheckpoint(cfg.Session); !ok {
+		if cpErr != nil {
+			return fmt.Errorf("no wideboi server running at %s, and its checkpoint cannot be used: %w", cfg.Socket, cpErr)
+		}
 		return fmt.Errorf("no wideboi server running at %s (start one with 'wideboi server'): %w", cfg.Socket, err)
 	}
-	return runClient(cfg, bindings, conn, nil)
+	slog.Info("session is not running; resurrecting it from its checkpoint", "session", cfg.Session)
+	return spawnAndAttach(cfg, bindings, resumeArgs(os.Args[1:]))
 }
 
 // run is plain `wideboi`: attach to the session on cfg.Socket if there
@@ -847,7 +888,21 @@ func run(cfg config.Config, bindings []keys.Binding) error {
 	if conn, err := net.Dial("unix", cfg.Socket); err == nil {
 		return runClient(cfg, bindings, conn, nil)
 	}
-	conn, exited, err := spawnServer(cfg.Socket, os.Args[1:])
+	// A named session that is not running but has a checkpoint comes
+	// back as it was. Without the flag the fresh layout would bury the
+	// checkpoint on the first write, and the session the user meant to
+	// reopen would be gone for good.
+	if _, ok, _ := resumableCheckpoint(cfg.Session); ok {
+		slog.Info("session is not running; resurrecting it from its checkpoint", "session", cfg.Session)
+	}
+	return spawnAndAttach(cfg, bindings, resumeArgs(os.Args[1:]))
+}
+
+// spawnAndAttach starts a server with args and attaches to it as its
+// owner. When another wideboi wins the session first, it joins that one
+// instead (#86).
+func spawnAndAttach(cfg config.Config, bindings []keys.Binding, args []string) error {
+	conn, exited, err := spawnServer(cfg.Socket, args)
 	if err != nil {
 		return err
 	}

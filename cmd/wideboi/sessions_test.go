@@ -182,7 +182,7 @@ func TestWriteSessionListShowsAttachmentState(t *testing.T) {
 	deadline := time.Now().Add(5 * time.Second)
 	for {
 		var buf bytes.Buffer
-		if err := writeSessionList(&buf, dir); err != nil {
+		if err := writeSessionList(&buf, dir, dir); err != nil {
 			t.Fatalf("writeSessionList: %v", err)
 		}
 		got = got[:0]

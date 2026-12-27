@@ -11,6 +11,7 @@ package testenv
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -36,7 +37,13 @@ func Run(m *testing.M) int {
 	}
 	defer os.RemoveAll(dir)
 
-	for k, v := range map[string]string{"TMPDIR": dir, IsolatedVar: dir} {
+	// XDG_STATE_HOME too: session checkpoints live there, and a test
+	// that resurrects a session must not write over a real one.
+	for k, v := range map[string]string{
+		"TMPDIR":         dir,
+		"XDG_STATE_HOME": filepath.Join(dir, "state"),
+		IsolatedVar:      dir,
+	} {
 		if err := os.Setenv(k, v); err != nil {
 			fmt.Fprintln(os.Stderr, "testenv:", err)
 			return 1

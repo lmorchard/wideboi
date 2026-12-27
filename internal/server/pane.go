@@ -31,6 +31,10 @@ type Pane struct {
 	grid term.Grid
 	cols int
 	rows int
+	// dir is the directory the process was started in. The grid's CWD
+	// follows OSC 7 and is the better answer whenever a shell reports
+	// one; this is what a checkpoint can say for a shell that does not.
+	dir string
 
 	// resizeMu serializes Resize against itself and against Close. Before
 	// resizePanesLocked released s.mu around its resize calls, s.mu did
@@ -146,6 +150,7 @@ func NewPane(id int, argv []string, cols, rows int, dir string, env ...string) (
 		grid:   term.NewVT(cols, rows),
 		cols:   cols,
 		rows:   rows,
+		dir:    dir,
 		input:  make(chan uv.Event, keyQueueDepth),
 		closed: make(chan struct{}),
 	}, nil
@@ -508,6 +513,11 @@ func (p *Pane) Title() string {
 
 // CWD reports the pane's current working directory, or "" if not set.
 func (p *Pane) CWD() string { return p.grid.CWD() }
+
+// SpawnDir is the directory the pane's process was started in. A shell
+// that never reported its working directory with OSC 7 still has this,
+// which is what a session checkpoint falls back to.
+func (p *Pane) SpawnDir() string { return p.dir }
 
 // UserVars reports the pane's agent metadata set via OSC 1337.
 func (p *Pane) UserVars() map[string]string { return p.grid.UserVars() }

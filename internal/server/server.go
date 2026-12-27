@@ -85,6 +85,13 @@ type Server struct {
 	expectedSizeOwnerPID uint32
 	restoredWeb          RestoredWebState
 
+	// checkpointPath is where this session saves its layout for a
+	// resurrection, empty when the session has no name. Guarded by mu;
+	// lastCheckpoint is the encoded form of the last write and is only
+	// read and written by the Run loop's checkpoint tick.
+	checkpointPath string
+	lastCheckpoint string
+
 	execSyscall func(bin string, args []string, env []string) error
 
 	statusPaneID int
@@ -549,12 +556,19 @@ func (s *Server) Run(ctx context.Context) error {
 	frameTicker := time.NewTicker(33 * time.Millisecond)
 	defer frameTicker.Stop()
 
+	// A checkpoint tick, not a save on every mutation: whole-checkpoint
+	// comparison debounces every layout change at once.
+	checkpointTicker := time.NewTicker(checkpointInterval)
+	defer checkpointTicker.Stop()
+
 	for {
 		select {
 		case <-ctx.Done():
 			return s.CloseFor(ReasonContextCancelled)
 		case <-s.stopCh:
 			return nil
+		case <-checkpointTicker.C:
+			s.saveCheckpointIfChanged()
 		case <-frameTicker.C:
 			s.broadcastMetadataIfChanged(ctx)
 			// broadcastLayout already ends with a pane-update

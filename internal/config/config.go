@@ -171,6 +171,30 @@ func SessionDir() string {
 	return filepath.Join(os.TempDir(), fmt.Sprintf("wideboi-%d", os.Getuid()))
 }
 
+// StateDir holds the durable state that must outlive a reboot, unlike
+// the session directory under the system's temp dir: session
+// checkpoints, today.
+func StateDir() string {
+	if xdg := os.Getenv("XDG_STATE_HOME"); xdg != "" {
+		return filepath.Join(xdg, "wideboi")
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(home, ".local", "state", "wideboi")
+}
+
+// SessionCheckpointPath is the file a named session checkpoints its
+// layout to. Empty for an unnamed session: with no name there is nothing
+// for a later `wideboi -L` to find it by.
+func SessionCheckpointPath(name string) string {
+	if name == "" {
+		return ""
+	}
+	return filepath.Join(StateDir(), "sessions", name+".json")
+}
+
 // EnsureSecureSessionDir validates ownership, type, symlinks, and permissions
 // of the managed session directory, creating or securing it as needed.
 //
