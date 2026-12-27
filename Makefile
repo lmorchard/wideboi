@@ -1,4 +1,4 @@
-.PHONY: default check check-targets quick test linux-test web-test web-build proto proto-check race lint fmt fmt-check seam-check build desktop desktop-test desktop-app run tidy verify-exit smoke golden attach-check traffic print-go-version prune-worktrees audit
+.PHONY: default check check-targets quick test linux-test web-test web-build proto proto-check race lint fmt fmt-check seam-check build desktop desktop-test desktop-app run tidy verify-exit smoke golden attach-check traffic print-go-version prune-worktrees audit vt-upstream
 
 # Default target: running bare `make` builds the binary.
 .DEFAULT_GOAL := build
@@ -94,6 +94,14 @@ lint: web/dist
 audit: web/node_modules/.installed
 	npm audit --prefix web
 	GOTOOLCHAIN=go$$($(MAKE) -s print-go-version) go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+
+# vt-upstream is the periodic review in #324: is the personal fork of
+# github.com/charmbracelet/x/vt still needed? The fork is down to one
+# unexported method, so the question is now three facts about whatever
+# tag the Go toolchain would download. Read-only, network-bound, and
+# deliberately not part of check -- it reports, it does not gate.
+vt-upstream:
+	@./scripts/vt-upstream.sh
 
 # fmt rewrites. fmt-check reports and fails. Keep them separate.
 fmt:
