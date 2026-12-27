@@ -23,6 +23,12 @@ func (p *Pane) Hangup(grace time.Duration) {
 // waitForExit observes the single reaper goroutine started in Spawn. It
 // never calls Wait itself, so it is safe to call repeatedly.
 func (p *Pane) waitForExit(within time.Duration) bool {
+	// An adopted foreign child is reaped by the process that spawned it.
+	// There is nothing to observe here, and waiting out the grace would
+	// delay every teardown of such a pane by the full window.
+	if p.noReaper {
+		return false
+	}
 	select {
 	case <-p.done:
 		return true

@@ -665,6 +665,23 @@ type MsgPipePaneResponse struct {
 	Error  string `json:"error,omitempty"`
 }
 
+// MsgMovePaneRequest asks the server to move a pane into another
+// session, which is addressed by name. AfterPaneID places it after that
+// pane in the target; zero means the end of the strip.
+type MsgMovePaneRequest struct {
+	PaneID        int    `json:"pane_id"`
+	TargetSession string `json:"target_session"`
+	AfterPaneID   int    `json:"after_pane_id,omitempty"`
+}
+
+// MsgMovePaneResponse reports the pane's new id in the target session, or
+// why the move did not happen. A failure means the pane is still here.
+type MsgMovePaneResponse struct {
+	PaneID       int    `json:"pane_id"`
+	TargetPaneID int    `json:"target_pane_id,omitempty"`
+	Error        string `json:"error,omitempty"`
+}
+
 // MsgSetPaneStatusRequest asks the server to set or clear an explicit status override on a pane.
 type MsgSetPaneStatusRequest struct {
 	PaneID int        `json:"pane_id"`

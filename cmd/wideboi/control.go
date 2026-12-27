@@ -1029,3 +1029,91 @@ func runShowClipboard(cfg config.Config, args []string, stdout, stderr io.Writer
 		Stderr: stderr,
 	})
 }
+
+// runMovePane moves a live pane into another session.
+//
+// The source is the session this client talks to, or --source names
+// another one. The target is always a session name: its transfer socket
+// is a sibling of the source's client socket, so a target is addressed
+// the same way a session is.
+func runMovePane(cfg config.Config, args []string, stdout, stderr io.Writer) error {
+	fs := flag.NewFlagSet("move-pane", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+
+	var session, socket, source, after string
+	addTargetFlags(fs, &session, &socket)
+	fs.StringVar(&source, "source", "", "session to move the pane out of")
+	fs.StringVar(&after, "after", "", "pane id to place the moved pane after")
+
+	if err := fs.Parse(reorderFlags(args)); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return nil
+		}
+		return err
+	}
+	applySessionFlags(&cfg, session, socket)
+
+	if source != "" {
+		if !config.ValidSessionName(source) {
+			return fmt.Errorf("invalid session name %q", source)
+		}
+		cfg.Session = source
+		cfg.Socket = config.SessionSocketPath(source)
+	}
+
+	rest := fs.Args()
+	callerID := 0
+	if s := os.Getenv("WIDEBOI_PANE_ID"); s != "" {
+		if id, err := strconv.Atoi(s); err == nil && id > 0 {
+			callerID = id
+		}
+	}
+
+	var paneID int
+	var target string
+	switch len(rest) {
+	case 1:
+		// Inside a pane, a bare `move-pane scratch` moves the calling
+		// pane, which is the common case for consolidating sessions.
+		if callerID <= 0 {
+			return errors.New("usage: wideboi move-pane [flags] <pane-id> <target-session>")
+		}
+		paneID, target = callerID, rest[0]
+	case 2:
+		id, err := resolvePaneArg(cfg, rest[0])
+		if err != nil {
+			return err
+		}
+		paneID, target = id, rest[1]
+	default:
+		return errors.New("usage: wideboi move-pane [flags] <pane-id> <target-session>")
+	}
+	if !config.ValidSessionName(target) {
+		return fmt.Errorf("invalid session name %q", target)
+	}
+	afterID := 0
+	if after != "" {
+		id, err := resolvePaneArg(cfg, after)
+		if err != nil {
+			return fmt.Errorf("--after: %w", err)
+		}
+		afterID = id
+	}
+
+	req := protocol.MsgMovePaneRequest{
+		PaneID:        paneID,
+		TargetSession: target,
+		AfterPaneID:   afterID,
+	}
+	// Moved panes keep running while the transfer happens, so the
+	// timeout covers a target that is slow rather than a pane that is.
+	resp, err := rpcQuery[protocol.MsgMovePaneResponse](cfg, req, 60*time.Second)
+	if err != nil {
+		return err
+	}
+	if resp.Error != "" {
+		return errors.New(resp.Error)
+	}
+	_, _ = fmt.Fprintf(stdout, "moved pane %d to %s as pane %d\n", paneID, target, resp.TargetPaneID)
+	return nil
+}

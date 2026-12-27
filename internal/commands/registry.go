@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/lmorchard/wideboi/internal/config"
 	"github.com/lmorchard/wideboi/internal/layout"
 	"github.com/lmorchard/wideboi/internal/protocol"
 	"github.com/lmorchard/wideboi/internal/transport"
@@ -382,6 +383,96 @@ func registerBuiltins(r *Registry) {
 			if resp.Error != "" {
 				return fmt.Errorf("%s", resp.Error)
 			}
+			return nil
+		},
+	})
+
+	r.Register(Command{
+		Name:        "move-pane",
+		Aliases:     []string{"move"},
+		Description: "Move a live pane into another session",
+		Category:    "Panes",
+		ArgsUsage:   "[-s|--source <session>] [-a|--after <pane-id>] <pane-id> <target-session>",
+		Run: func(ctx context.Context, inv Invocation) error {
+			fs := flag.NewFlagSet("move-pane", flag.ContinueOnError)
+			if inv.Stderr != nil {
+				fs.SetOutput(inv.Stderr)
+			}
+			var source, target, after string
+			fs.StringVar(&source, "source", "", "session to move the pane out of (default: this session)")
+			fs.StringVar(&source, "s", "", "session to move the pane out of (default: this session)")
+			fs.StringVar(&after, "after", "", "place the pane after this pane in the target")
+			fs.StringVar(&after, "a", "", "place the pane after this pane in the target")
+			if err := fs.Parse(inv.Args); err != nil {
+				return err
+			}
+			rest := fs.Args()
+			if len(rest) == 1 {
+				// Inside a pane, the pane argument is optional: a bare
+				// `move-pane scratch` means "move me".
+				if inv.CallerPaneID <= 0 {
+					return fmt.Errorf("usage: move-pane <pane-id> <target-session> (pane-id required outside wideboi pane)")
+				}
+				target = rest[0]
+			} else if len(rest) == 2 {
+				if target != "" {
+					return fmt.Errorf("usage: move-pane <pane-id> <target-session>")
+				}
+				target = rest[1]
+				rest = rest[:1]
+			} else {
+				return fmt.Errorf("usage: move-pane [-s source] [-a after] <pane-id> <target-session>")
+			}
+
+			paneID := inv.CallerPaneID
+			if len(rest) == 1 || (len(rest) == 2 && target != rest[1]) {
+				id, err := strconv.Atoi(rest[0])
+				if err != nil {
+					return fmt.Errorf("invalid pane id %q: %w", rest[0], err)
+				}
+				paneID = id
+			}
+			if paneID <= 0 {
+				return fmt.Errorf("usage: move-pane <pane-id> <target-session>")
+			}
+			if !config.ValidSessionName(target) {
+				return fmt.Errorf("invalid session name %q", target)
+			}
+			afterID := 0
+			if after != "" {
+				id, err := strconv.Atoi(after)
+				if err != nil {
+					return fmt.Errorf("invalid --after pane id %q: %w", after, err)
+				}
+				afterID = id
+			}
+
+			// --source is which server to ask, so it reroutes the
+			// connection rather than travelling as a request field: the
+			// request goes to the session the pane is leaving.
+			if source != "" {
+				if !config.ValidSessionName(source) {
+					return fmt.Errorf("invalid session name %q", source)
+				}
+				if source == target {
+					return fmt.Errorf("source and target are the same session %q", source)
+				}
+				inv.Socket = config.SessionSocketPath(source)
+			}
+
+			req := protocol.MsgMovePaneRequest{
+				PaneID:        paneID,
+				TargetSession: target,
+				AfterPaneID:   afterID,
+			}
+			resp, err := RPCQuery[protocol.MsgMovePaneResponse](ctx, inv, req, 90*time.Second)
+			if err != nil {
+				return err
+			}
+			if resp.Error != "" {
+				return fmt.Errorf("%s", resp.Error)
+			}
+			_, _ = fmt.Fprintf(inv.Stdout, "moved pane %d to %s as pane %d\n", paneID, target, resp.TargetPaneID)
 			return nil
 		},
 	})

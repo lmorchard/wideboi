@@ -232,6 +232,7 @@ message ServerMessage {
     MsgPaneClipboard pane_clipboard = 26;
     MsgShowClipboardResponse show_clipboard_response = 27;
     MsgEvent event = 28;
+    MsgMovePaneResponse move_pane_response = 29;
   }
 }
 
@@ -357,7 +358,20 @@ message ClientMessage {
     MsgWaitStatusRequest wait_status_request = 27;
     MsgShowClipboardRequest show_clipboard_request = 28;
     MsgSubscribe subscribe = 29;
+    MsgMovePaneRequest move_pane_request = 30;
   }
+}
+
+message MsgMovePaneRequest {
+  int32 pane_id = 1;
+  string target_session = 2;
+  int32 after_pane_id = 3;
+}
+
+message MsgMovePaneResponse {
+  int32 pane_id = 1;
+  int32 target_pane_id = 2;
+  string error = 3;
 }
 
 message MsgSubscribe {

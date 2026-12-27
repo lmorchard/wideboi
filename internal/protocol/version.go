@@ -49,4 +49,6 @@ package protocol
 // 33 adds MsgSubscribe and MsgEvent for the external event stream (#407).
 // 34 adds screen hashes to status and dump-pane, plus expect_screen_hash,
 // changed, and tail on send, for verified answers (#419).
-const Version uint32 = 34
+// 35 adds MsgMovePaneRequest/Response for moving a live pane between
+// sessions (#257).
+const Version uint32 = 35

@@ -72,6 +72,13 @@ type Pane struct {
 	closeOnce sync.Once
 	closeErr  error
 
+	// detached marks a pane whose master has left this process without
+	// the child being hung up. The pty reader consults it on the way out
+	// so a released descriptor is not mistaken for a child that exited.
+	// readerDone closes when that goroutine has left Read.
+	detached   atomic.Bool
+	readerDone chan struct{}
+
 	// closeGrace overrides CloseGrace for this pane. Zero means the
 	// default; see graceOrDefault.
 	closeGrace time.Duration
@@ -179,6 +186,7 @@ type RawBytes []byte
 
 // Start begins pumping bytes between the child and the emulator.
 func (p *Pane) Start(onExit func()) {
+	p.readerDone = make(chan struct{})
 	if p.pty == nil {
 		go func() {
 			<-p.closed
@@ -190,8 +198,17 @@ func (p *Pane) Start(onExit func()) {
 	// PTY output -> emulator.
 	go func() {
 		defer func() {
+			if p.readerDone != nil {
+				close(p.readerDone)
+			}
 			if r := recover(); r != nil {
 				p.panicked("pty-reader", r)
+				return
+			}
+			// A detached pane's reader was released on purpose. Its
+			// master is still open in another process, so this is not
+			// an exit and must not tear anything down.
+			if p.detached.Load() {
 				return
 			}
 			onExit()
@@ -843,6 +860,11 @@ func (p *Pane) DumpText(scrollback bool, offset int, limit int, tailLines int, a
 // costs nothing: a second concurrent caller now simply waits for the
 // first's teardown and gets the same cached result.
 func (p *Pane) Close() error {
+	// A detached pane has no master to hang up on and no grid to close;
+	// whoever adopted the descriptor owns the teardown now.
+	if p.detached.Load() {
+		return nil
+	}
 	p.closeOnce.Do(func() {
 		close(p.closed)
 		p.closeTaps()

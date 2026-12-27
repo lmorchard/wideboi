@@ -55,6 +55,8 @@ var wireTypes = []any{
 	MsgDumpPaneResponse{},
 	MsgPipePaneRequest{},
 	MsgPipePaneResponse{},
+	MsgMovePaneRequest{},
+	MsgMovePaneResponse{},
 	MsgSetPaneStatusRequest{},
 	MsgSetPaneStatusResponse{},
 	MsgWaitOutputRequest{},
