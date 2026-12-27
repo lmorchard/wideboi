@@ -86,6 +86,14 @@ func MarshalClient(msg any) ([]byte, error) {
 				PaneId: int32(m.PaneID),
 			},
 		}
+	case MsgMovePaneRequest:
+		env.Msg = &wirepb.ClientMessage_MovePaneRequest{
+			MovePaneRequest: &wirepb.MsgMovePaneRequest{
+				PaneId:        int32(m.PaneID),
+				TargetSession: validUTF8(m.TargetSession),
+				AfterPaneId:   int32(m.AfterPaneID),
+			},
+		}
 	case MsgSetPaneStatusRequest:
 		env.Msg = &wirepb.ClientMessage_SetPaneStatusRequest{
 			SetPaneStatusRequest: &wirepb.MsgSetPaneStatusRequest{
@@ -211,6 +219,12 @@ func UnmarshalClient(data []byte) (any, error) {
 	case *wirepb.ClientMessage_PipePaneRequest:
 		return MsgPipePaneRequest{
 			PaneID: int(m.PipePaneRequest.PaneId),
+		}, nil
+	case *wirepb.ClientMessage_MovePaneRequest:
+		return MsgMovePaneRequest{
+			PaneID:        int(m.MovePaneRequest.PaneId),
+			TargetSession: m.MovePaneRequest.TargetSession,
+			AfterPaneID:   int(m.MovePaneRequest.AfterPaneId),
 		}, nil
 	case *wirepb.ClientMessage_SetPaneStatusRequest:
 		return MsgSetPaneStatusRequest{
@@ -418,6 +432,14 @@ func MarshalServer(msg any) ([]byte, error) {
 				Data:   m.Data,
 				Closed: m.Closed,
 				Error:  validUTF8(m.Error),
+			},
+		}
+	case MsgMovePaneResponse:
+		env.Msg = &wirepb.ServerMessage_MovePaneResponse{
+			MovePaneResponse: &wirepb.MsgMovePaneResponse{
+				PaneId:       int32(m.PaneID),
+				TargetPaneId: int32(m.TargetPaneID),
+				Error:        validUTF8(m.Error),
 			},
 		}
 	case MsgSetPaneStatusResponse:
@@ -714,6 +736,12 @@ func UnmarshalServer(data []byte) (any, error) {
 			Data:   m.PipePaneResponse.Data,
 			Closed: m.PipePaneResponse.Closed,
 			Error:  m.PipePaneResponse.Error,
+		}, nil
+	case *wirepb.ServerMessage_MovePaneResponse:
+		return MsgMovePaneResponse{
+			PaneID:       int(m.MovePaneResponse.PaneId),
+			TargetPaneID: int(m.MovePaneResponse.TargetPaneId),
+			Error:        m.MovePaneResponse.Error,
 		}, nil
 	case *wirepb.ServerMessage_SetPaneStatusResponse:
 		return MsgSetPaneStatusResponse{

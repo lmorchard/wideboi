@@ -131,7 +131,7 @@ func parseCLI(args []string) (cliOptions, error) {
 			continue
 		}
 		arg := args[i]
-		if opts.subcommand == "" && (arg == "split" || arg == "send" || arg == "capture" || arg == "dump-pane" || arg == "pipe-pane" || arg == "close" || arg == "wait" || arg == "upgrade-server" || arg == "web" || arg == "prompt" || arg == "palette" || arg == "trust" || arg == "untrust" || arg == "rename-pane" || arg == "show-clipboard" || arg == "set-pane-status" || arg == "hook-status" || arg == "wait-output" || arg == "wait-status" || arg == "events") {
+		if opts.subcommand == "" && (arg == "split" || arg == "send" || arg == "capture" || arg == "dump-pane" || arg == "pipe-pane" || arg == "close" || arg == "wait" || arg == "upgrade-server" || arg == "web" || arg == "prompt" || arg == "palette" || arg == "trust" || arg == "untrust" || arg == "rename-pane" || arg == "move-pane" || arg == "show-clipboard" || arg == "set-pane-status" || arg == "hook-status" || arg == "wait-output" || arg == "wait-status" || arg == "events") {
 			opts.subcommand = arg
 			opts.subcommandArgs = args[i+1:]
 			opts.globalArgs = append([]string(nil), flagArgs...)
@@ -404,6 +404,8 @@ func main() {
 		fatal(runClose(cfg, opts.subcommandArgs, os.Stderr))
 	case "rename-pane":
 		fatal(runRenamePane(cfg, opts.subcommandArgs, os.Stderr))
+	case "move-pane":
+		fatal(runMovePane(cfg, opts.subcommandArgs, os.Stdout, os.Stderr))
 	case "set-pane-status":
 		fatal(runSetPaneStatus(cfg, opts.subcommandArgs, os.Stderr))
 	case "hook-status":
@@ -666,6 +668,16 @@ func runServer(cfg config.Config, ownerFD int) (retErr error) {
 		TLSKey:     cfg.TLSKey,
 		AssetFS:    distFS,
 	})
+
+	// The pane-transfer socket is a sibling of the session socket. Its
+	// own error is not fatal: a session that cannot accept moves is
+	// still a usable session, so it degrades rather than refusing to
+	// start.
+	if mv, err := srv.ListenMove(server.MoveSocketPath(cfg.Socket)); err != nil {
+		slog.Warn("cannot accept pane transfers", "err", err)
+	} else {
+		defer mv.Close()
+	}
 
 	srv.ListenSocket(ctx, sl)
 

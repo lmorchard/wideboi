@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/lmorchard/wideboi/internal/config"
 	"github.com/lmorchard/wideboi/internal/layout"
 	"github.com/lmorchard/wideboi/internal/protocol"
 	"github.com/lmorchard/wideboi/internal/transport"
@@ -85,6 +86,7 @@ type msgEffects struct {
 	pendingOutputWaiters []pendingOutputResponse
 	pendingStatusWaiters []pendingStatusResponse
 	webReq               *protocol.MsgWebServerControlRequest
+	moveReq              *protocol.MsgMovePaneRequest
 
 	detachClient   bool
 	shutdownServer bool
@@ -242,6 +244,8 @@ func (s *Server) handleClientMsg(ctx context.Context, tp transport.Transport, ms
 		eff = s.handleSaveMacrosLocked(tp, m)
 	case protocol.MsgWebServerControlRequest:
 		eff = s.handleWebServerControlRequestLocked(tp, m)
+	case protocol.MsgMovePaneRequest:
+		eff = s.handleMovePaneRequestLocked(tp, m)
 	}
 
 	if tp != nil && eff.createdPaneID != 0 {
@@ -1141,6 +1145,11 @@ func (s *Server) handleSaveMacrosLocked(tp transport.Transport, m protocol.MsgSa
 	return msgEffects{needMacrosBroadcast: true}
 }
 
+func (s *Server) handleMovePaneRequestLocked(tp transport.Transport, m protocol.MsgMovePaneRequest) msgEffects {
+	moveReq := m
+	return msgEffects{moveReq: &moveReq}
+}
+
 func (s *Server) handleWebServerControlRequestLocked(tp transport.Transport, m protocol.MsgWebServerControlRequest) msgEffects {
 	webReq := m
 	return msgEffects{webReq: &webReq}
@@ -1243,6 +1252,25 @@ func (s *Server) applyEffects(ctx context.Context, tp transport.Transport, eff m
 			default:
 				resp = protocol.MsgWebServerControlResponse{
 					Error: fmt.Sprintf("unrecognized web server action: %d", eff.webReq.Action),
+				}
+			}
+			tp.SendServer(ctx, resp)
+		}
+		if eff.moveReq != nil {
+			// The transfer talks to another server over a socket, so it
+			// runs here, outside s.mu, where a slow or dead target
+			// delays this one client instead of the whole session.
+			resp := protocol.MsgMovePaneResponse{PaneID: eff.moveReq.PaneID}
+			target := eff.moveReq.TargetSession
+			if !config.ValidSessionName(target) {
+				resp.Error = fmt.Sprintf("invalid target session %q", target)
+			} else {
+				targetMove := moveSocketPathBeside(s.socket, target)
+				moved, err := s.MovePaneOut(ctx, eff.moveReq.PaneID, targetMove, eff.moveReq.AfterPaneID)
+				if err != nil {
+					resp.Error = err.Error()
+				} else {
+					resp.TargetPaneID = moved
 				}
 			}
 			tp.SendServer(ctx, resp)

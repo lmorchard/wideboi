@@ -1732,6 +1732,7 @@ type ServerMessage struct {
 	//	*ServerMessage_PaneClipboard
 	//	*ServerMessage_ShowClipboardResponse
 	//	*ServerMessage_Event
+	//	*ServerMessage_MovePaneResponse
 	Msg           isServerMessage_Msg `protobuf_oneof:"msg"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -2026,6 +2027,15 @@ func (x *ServerMessage) GetEvent() *MsgEvent {
 	return nil
 }
 
+func (x *ServerMessage) GetMovePaneResponse() *MsgMovePaneResponse {
+	if x != nil {
+		if x, ok := x.Msg.(*ServerMessage_MovePaneResponse); ok {
+			return x.MovePaneResponse
+		}
+	}
+	return nil
+}
+
 type isServerMessage_Msg interface {
 	isServerMessage_Msg()
 }
@@ -2142,6 +2152,10 @@ type ServerMessage_Event struct {
 	Event *MsgEvent `protobuf:"bytes,28,opt,name=event,proto3,oneof"`
 }
 
+type ServerMessage_MovePaneResponse struct {
+	MovePaneResponse *MsgMovePaneResponse `protobuf:"bytes,29,opt,name=move_pane_response,json=movePaneResponse,proto3,oneof"`
+}
+
 func (*ServerMessage_PaneUpdate) isServerMessage_Msg() {}
 
 func (*ServerMessage_PanePatch) isServerMessage_Msg() {}
@@ -2197,6 +2211,8 @@ func (*ServerMessage_PaneClipboard) isServerMessage_Msg() {}
 func (*ServerMessage_ShowClipboardResponse) isServerMessage_Msg() {}
 
 func (*ServerMessage_Event) isServerMessage_Msg() {}
+
+func (*ServerMessage_MovePaneResponse) isServerMessage_Msg() {}
 
 // One entry in a subscription stream. type selects which of the other
 // fields applies; see protocol.EventType.
@@ -3110,6 +3126,7 @@ type ClientMessage struct {
 	//	*ClientMessage_WaitStatusRequest
 	//	*ClientMessage_ShowClipboardRequest
 	//	*ClientMessage_Subscribe
+	//	*ClientMessage_MovePaneRequest
 	Msg           isClientMessage_Msg `protobuf_oneof:"msg"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -3413,6 +3430,15 @@ func (x *ClientMessage) GetSubscribe() *MsgSubscribe {
 	return nil
 }
 
+func (x *ClientMessage) GetMovePaneRequest() *MsgMovePaneRequest {
+	if x != nil {
+		if x, ok := x.Msg.(*ClientMessage_MovePaneRequest); ok {
+			return x.MovePaneRequest
+		}
+	}
+	return nil
+}
+
 type isClientMessage_Msg interface {
 	isClientMessage_Msg()
 }
@@ -3533,6 +3559,10 @@ type ClientMessage_Subscribe struct {
 	Subscribe *MsgSubscribe `protobuf:"bytes,29,opt,name=subscribe,proto3,oneof"`
 }
 
+type ClientMessage_MovePaneRequest struct {
+	MovePaneRequest *MsgMovePaneRequest `protobuf:"bytes,30,opt,name=move_pane_request,json=movePaneRequest,proto3,oneof"`
+}
+
 func (*ClientMessage_Attach) isClientMessage_Msg() {}
 
 func (*ClientMessage_Verb) isClientMessage_Msg() {}
@@ -3591,6 +3621,128 @@ func (*ClientMessage_ShowClipboardRequest) isClientMessage_Msg() {}
 
 func (*ClientMessage_Subscribe) isClientMessage_Msg() {}
 
+func (*ClientMessage_MovePaneRequest) isClientMessage_Msg() {}
+
+type MsgMovePaneRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	PaneId        int32                  `protobuf:"varint,1,opt,name=pane_id,json=paneId,proto3" json:"pane_id,omitempty"`
+	TargetSession string                 `protobuf:"bytes,2,opt,name=target_session,json=targetSession,proto3" json:"target_session,omitempty"`
+	AfterPaneId   int32                  `protobuf:"varint,3,opt,name=after_pane_id,json=afterPaneId,proto3" json:"after_pane_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MsgMovePaneRequest) Reset() {
+	*x = MsgMovePaneRequest{}
+	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[35]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MsgMovePaneRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MsgMovePaneRequest) ProtoMessage() {}
+
+func (x *MsgMovePaneRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[35]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MsgMovePaneRequest.ProtoReflect.Descriptor instead.
+func (*MsgMovePaneRequest) Descriptor() ([]byte, []int) {
+	return file_internal_protocol_wirepb_wideboi_proto_rawDescGZIP(), []int{35}
+}
+
+func (x *MsgMovePaneRequest) GetPaneId() int32 {
+	if x != nil {
+		return x.PaneId
+	}
+	return 0
+}
+
+func (x *MsgMovePaneRequest) GetTargetSession() string {
+	if x != nil {
+		return x.TargetSession
+	}
+	return ""
+}
+
+func (x *MsgMovePaneRequest) GetAfterPaneId() int32 {
+	if x != nil {
+		return x.AfterPaneId
+	}
+	return 0
+}
+
+type MsgMovePaneResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	PaneId        int32                  `protobuf:"varint,1,opt,name=pane_id,json=paneId,proto3" json:"pane_id,omitempty"`
+	TargetPaneId  int32                  `protobuf:"varint,2,opt,name=target_pane_id,json=targetPaneId,proto3" json:"target_pane_id,omitempty"`
+	Error         string                 `protobuf:"bytes,3,opt,name=error,proto3" json:"error,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MsgMovePaneResponse) Reset() {
+	*x = MsgMovePaneResponse{}
+	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[36]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MsgMovePaneResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MsgMovePaneResponse) ProtoMessage() {}
+
+func (x *MsgMovePaneResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[36]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MsgMovePaneResponse.ProtoReflect.Descriptor instead.
+func (*MsgMovePaneResponse) Descriptor() ([]byte, []int) {
+	return file_internal_protocol_wirepb_wideboi_proto_rawDescGZIP(), []int{36}
+}
+
+func (x *MsgMovePaneResponse) GetPaneId() int32 {
+	if x != nil {
+		return x.PaneId
+	}
+	return 0
+}
+
+func (x *MsgMovePaneResponse) GetTargetPaneId() int32 {
+	if x != nil {
+		return x.TargetPaneId
+	}
+	return 0
+}
+
+func (x *MsgMovePaneResponse) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
 type MsgSubscribe struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Panes         []int32                `protobuf:"varint,1,rep,packed,name=panes,proto3" json:"panes,omitempty"`
@@ -3600,7 +3752,7 @@ type MsgSubscribe struct {
 
 func (x *MsgSubscribe) Reset() {
 	*x = MsgSubscribe{}
-	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[35]
+	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3612,7 +3764,7 @@ func (x *MsgSubscribe) String() string {
 func (*MsgSubscribe) ProtoMessage() {}
 
 func (x *MsgSubscribe) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[35]
+	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3625,7 +3777,7 @@ func (x *MsgSubscribe) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MsgSubscribe.ProtoReflect.Descriptor instead.
 func (*MsgSubscribe) Descriptor() ([]byte, []int) {
-	return file_internal_protocol_wirepb_wideboi_proto_rawDescGZIP(), []int{35}
+	return file_internal_protocol_wirepb_wideboi_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *MsgSubscribe) GetPanes() []int32 {
@@ -3647,7 +3799,7 @@ type MsgWaitOutputRequest struct {
 
 func (x *MsgWaitOutputRequest) Reset() {
 	*x = MsgWaitOutputRequest{}
-	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[36]
+	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3659,7 +3811,7 @@ func (x *MsgWaitOutputRequest) String() string {
 func (*MsgWaitOutputRequest) ProtoMessage() {}
 
 func (x *MsgWaitOutputRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[36]
+	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3672,7 +3824,7 @@ func (x *MsgWaitOutputRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MsgWaitOutputRequest.ProtoReflect.Descriptor instead.
 func (*MsgWaitOutputRequest) Descriptor() ([]byte, []int) {
-	return file_internal_protocol_wirepb_wideboi_proto_rawDescGZIP(), []int{36}
+	return file_internal_protocol_wirepb_wideboi_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *MsgWaitOutputRequest) GetPaneId() int32 {
@@ -3714,7 +3866,7 @@ type MsgWaitOutputResponse struct {
 
 func (x *MsgWaitOutputResponse) Reset() {
 	*x = MsgWaitOutputResponse{}
-	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[37]
+	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3726,7 +3878,7 @@ func (x *MsgWaitOutputResponse) String() string {
 func (*MsgWaitOutputResponse) ProtoMessage() {}
 
 func (x *MsgWaitOutputResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[37]
+	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3739,7 +3891,7 @@ func (x *MsgWaitOutputResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MsgWaitOutputResponse.ProtoReflect.Descriptor instead.
 func (*MsgWaitOutputResponse) Descriptor() ([]byte, []int) {
-	return file_internal_protocol_wirepb_wideboi_proto_rawDescGZIP(), []int{37}
+	return file_internal_protocol_wirepb_wideboi_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *MsgWaitOutputResponse) GetPaneId() int32 {
@@ -3773,7 +3925,7 @@ type MsgWaitStatusRequest struct {
 
 func (x *MsgWaitStatusRequest) Reset() {
 	*x = MsgWaitStatusRequest{}
-	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[38]
+	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3785,7 +3937,7 @@ func (x *MsgWaitStatusRequest) String() string {
 func (*MsgWaitStatusRequest) ProtoMessage() {}
 
 func (x *MsgWaitStatusRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[38]
+	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3798,7 +3950,7 @@ func (x *MsgWaitStatusRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MsgWaitStatusRequest.ProtoReflect.Descriptor instead.
 func (*MsgWaitStatusRequest) Descriptor() ([]byte, []int) {
-	return file_internal_protocol_wirepb_wideboi_proto_rawDescGZIP(), []int{38}
+	return file_internal_protocol_wirepb_wideboi_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *MsgWaitStatusRequest) GetPaneId() int32 {
@@ -3826,7 +3978,7 @@ type MsgWaitStatusResponse struct {
 
 func (x *MsgWaitStatusResponse) Reset() {
 	*x = MsgWaitStatusResponse{}
-	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[39]
+	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3838,7 +3990,7 @@ func (x *MsgWaitStatusResponse) String() string {
 func (*MsgWaitStatusResponse) ProtoMessage() {}
 
 func (x *MsgWaitStatusResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[39]
+	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3851,7 +4003,7 @@ func (x *MsgWaitStatusResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MsgWaitStatusResponse.ProtoReflect.Descriptor instead.
 func (*MsgWaitStatusResponse) Descriptor() ([]byte, []int) {
-	return file_internal_protocol_wirepb_wideboi_proto_rawDescGZIP(), []int{39}
+	return file_internal_protocol_wirepb_wideboi_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *MsgWaitStatusResponse) GetPaneId() int32 {
@@ -3886,7 +4038,7 @@ type MsgSetPaneStatusRequest struct {
 
 func (x *MsgSetPaneStatusRequest) Reset() {
 	*x = MsgSetPaneStatusRequest{}
-	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[40]
+	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3898,7 +4050,7 @@ func (x *MsgSetPaneStatusRequest) String() string {
 func (*MsgSetPaneStatusRequest) ProtoMessage() {}
 
 func (x *MsgSetPaneStatusRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[40]
+	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3911,7 +4063,7 @@ func (x *MsgSetPaneStatusRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MsgSetPaneStatusRequest.ProtoReflect.Descriptor instead.
 func (*MsgSetPaneStatusRequest) Descriptor() ([]byte, []int) {
-	return file_internal_protocol_wirepb_wideboi_proto_rawDescGZIP(), []int{40}
+	return file_internal_protocol_wirepb_wideboi_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *MsgSetPaneStatusRequest) GetPaneId() int32 {
@@ -3945,7 +4097,7 @@ type MsgSetPaneStatusResponse struct {
 
 func (x *MsgSetPaneStatusResponse) Reset() {
 	*x = MsgSetPaneStatusResponse{}
-	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[41]
+	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3957,7 +4109,7 @@ func (x *MsgSetPaneStatusResponse) String() string {
 func (*MsgSetPaneStatusResponse) ProtoMessage() {}
 
 func (x *MsgSetPaneStatusResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[41]
+	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3970,7 +4122,7 @@ func (x *MsgSetPaneStatusResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MsgSetPaneStatusResponse.ProtoReflect.Descriptor instead.
 func (*MsgSetPaneStatusResponse) Descriptor() ([]byte, []int) {
-	return file_internal_protocol_wirepb_wideboi_proto_rawDescGZIP(), []int{41}
+	return file_internal_protocol_wirepb_wideboi_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *MsgSetPaneStatusResponse) GetPaneId() int32 {
@@ -3996,7 +4148,7 @@ type MsgPipePaneRequest struct {
 
 func (x *MsgPipePaneRequest) Reset() {
 	*x = MsgPipePaneRequest{}
-	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[42]
+	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4008,7 +4160,7 @@ func (x *MsgPipePaneRequest) String() string {
 func (*MsgPipePaneRequest) ProtoMessage() {}
 
 func (x *MsgPipePaneRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[42]
+	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4021,7 +4173,7 @@ func (x *MsgPipePaneRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MsgPipePaneRequest.ProtoReflect.Descriptor instead.
 func (*MsgPipePaneRequest) Descriptor() ([]byte, []int) {
-	return file_internal_protocol_wirepb_wideboi_proto_rawDescGZIP(), []int{42}
+	return file_internal_protocol_wirepb_wideboi_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *MsgPipePaneRequest) GetPaneId() int32 {
@@ -4043,7 +4195,7 @@ type MsgPipePaneResponse struct {
 
 func (x *MsgPipePaneResponse) Reset() {
 	*x = MsgPipePaneResponse{}
-	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[43]
+	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4055,7 +4207,7 @@ func (x *MsgPipePaneResponse) String() string {
 func (*MsgPipePaneResponse) ProtoMessage() {}
 
 func (x *MsgPipePaneResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[43]
+	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4068,7 +4220,7 @@ func (x *MsgPipePaneResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MsgPipePaneResponse.ProtoReflect.Descriptor instead.
 func (*MsgPipePaneResponse) Descriptor() ([]byte, []int) {
-	return file_internal_protocol_wirepb_wideboi_proto_rawDescGZIP(), []int{43}
+	return file_internal_protocol_wirepb_wideboi_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *MsgPipePaneResponse) GetPaneId() int32 {
@@ -4114,7 +4266,7 @@ type MsgDumpPaneRequest struct {
 
 func (x *MsgDumpPaneRequest) Reset() {
 	*x = MsgDumpPaneRequest{}
-	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[44]
+	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4126,7 +4278,7 @@ func (x *MsgDumpPaneRequest) String() string {
 func (*MsgDumpPaneRequest) ProtoMessage() {}
 
 func (x *MsgDumpPaneRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[44]
+	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4139,7 +4291,7 @@ func (x *MsgDumpPaneRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MsgDumpPaneRequest.ProtoReflect.Descriptor instead.
 func (*MsgDumpPaneRequest) Descriptor() ([]byte, []int) {
-	return file_internal_protocol_wirepb_wideboi_proto_rawDescGZIP(), []int{44}
+	return file_internal_protocol_wirepb_wideboi_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *MsgDumpPaneRequest) GetPaneId() int32 {
@@ -4207,7 +4359,7 @@ type MsgDumpPaneResponse struct {
 
 func (x *MsgDumpPaneResponse) Reset() {
 	*x = MsgDumpPaneResponse{}
-	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[45]
+	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4219,7 +4371,7 @@ func (x *MsgDumpPaneResponse) String() string {
 func (*MsgDumpPaneResponse) ProtoMessage() {}
 
 func (x *MsgDumpPaneResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[45]
+	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4232,7 +4384,7 @@ func (x *MsgDumpPaneResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MsgDumpPaneResponse.ProtoReflect.Descriptor instead.
 func (*MsgDumpPaneResponse) Descriptor() ([]byte, []int) {
-	return file_internal_protocol_wirepb_wideboi_proto_rawDescGZIP(), []int{45}
+	return file_internal_protocol_wirepb_wideboi_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *MsgDumpPaneResponse) GetPaneId() int32 {
@@ -4293,7 +4445,7 @@ type MsgUpgradeRequest struct {
 
 func (x *MsgUpgradeRequest) Reset() {
 	*x = MsgUpgradeRequest{}
-	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[46]
+	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4305,7 +4457,7 @@ func (x *MsgUpgradeRequest) String() string {
 func (*MsgUpgradeRequest) ProtoMessage() {}
 
 func (x *MsgUpgradeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[46]
+	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4318,7 +4470,7 @@ func (x *MsgUpgradeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MsgUpgradeRequest.ProtoReflect.Descriptor instead.
 func (*MsgUpgradeRequest) Descriptor() ([]byte, []int) {
-	return file_internal_protocol_wirepb_wideboi_proto_rawDescGZIP(), []int{46}
+	return file_internal_protocol_wirepb_wideboi_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *MsgUpgradeRequest) GetBinPath() string {
@@ -4337,7 +4489,7 @@ type MsgUpgradeResponse struct {
 
 func (x *MsgUpgradeResponse) Reset() {
 	*x = MsgUpgradeResponse{}
-	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[47]
+	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4349,7 +4501,7 @@ func (x *MsgUpgradeResponse) String() string {
 func (*MsgUpgradeResponse) ProtoMessage() {}
 
 func (x *MsgUpgradeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[47]
+	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4362,7 +4514,7 @@ func (x *MsgUpgradeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MsgUpgradeResponse.ProtoReflect.Descriptor instead.
 func (*MsgUpgradeResponse) Descriptor() ([]byte, []int) {
-	return file_internal_protocol_wirepb_wideboi_proto_rawDescGZIP(), []int{47}
+	return file_internal_protocol_wirepb_wideboi_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *MsgUpgradeResponse) GetError() string {
@@ -4381,7 +4533,7 @@ type MsgWaitRequest struct {
 
 func (x *MsgWaitRequest) Reset() {
 	*x = MsgWaitRequest{}
-	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[48]
+	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4393,7 +4545,7 @@ func (x *MsgWaitRequest) String() string {
 func (*MsgWaitRequest) ProtoMessage() {}
 
 func (x *MsgWaitRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[48]
+	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4406,7 +4558,7 @@ func (x *MsgWaitRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MsgWaitRequest.ProtoReflect.Descriptor instead.
 func (*MsgWaitRequest) Descriptor() ([]byte, []int) {
-	return file_internal_protocol_wirepb_wideboi_proto_rawDescGZIP(), []int{48}
+	return file_internal_protocol_wirepb_wideboi_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *MsgWaitRequest) GetPaneId() int32 {
@@ -4427,7 +4579,7 @@ type MsgWaitResponse struct {
 
 func (x *MsgWaitResponse) Reset() {
 	*x = MsgWaitResponse{}
-	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[49]
+	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4439,7 +4591,7 @@ func (x *MsgWaitResponse) String() string {
 func (*MsgWaitResponse) ProtoMessage() {}
 
 func (x *MsgWaitResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[49]
+	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4452,7 +4604,7 @@ func (x *MsgWaitResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MsgWaitResponse.ProtoReflect.Descriptor instead.
 func (*MsgWaitResponse) Descriptor() ([]byte, []int) {
-	return file_internal_protocol_wirepb_wideboi_proto_rawDescGZIP(), []int{49}
+	return file_internal_protocol_wirepb_wideboi_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *MsgWaitResponse) GetPaneId() int32 {
@@ -4489,7 +4641,7 @@ type MsgSplitRequest struct {
 
 func (x *MsgSplitRequest) Reset() {
 	*x = MsgSplitRequest{}
-	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[50]
+	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4501,7 +4653,7 @@ func (x *MsgSplitRequest) String() string {
 func (*MsgSplitRequest) ProtoMessage() {}
 
 func (x *MsgSplitRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[50]
+	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4514,7 +4666,7 @@ func (x *MsgSplitRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MsgSplitRequest.ProtoReflect.Descriptor instead.
 func (*MsgSplitRequest) Descriptor() ([]byte, []int) {
-	return file_internal_protocol_wirepb_wideboi_proto_rawDescGZIP(), []int{50}
+	return file_internal_protocol_wirepb_wideboi_proto_rawDescGZIP(), []int{52}
 }
 
 func (x *MsgSplitRequest) GetCommand() string {
@@ -4562,7 +4714,7 @@ type MsgSplitResponse struct {
 
 func (x *MsgSplitResponse) Reset() {
 	*x = MsgSplitResponse{}
-	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[51]
+	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4574,7 +4726,7 @@ func (x *MsgSplitResponse) String() string {
 func (*MsgSplitResponse) ProtoMessage() {}
 
 func (x *MsgSplitResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[51]
+	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4587,7 +4739,7 @@ func (x *MsgSplitResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MsgSplitResponse.ProtoReflect.Descriptor instead.
 func (*MsgSplitResponse) Descriptor() ([]byte, []int) {
-	return file_internal_protocol_wirepb_wideboi_proto_rawDescGZIP(), []int{51}
+	return file_internal_protocol_wirepb_wideboi_proto_rawDescGZIP(), []int{53}
 }
 
 func (x *MsgSplitResponse) GetPaneId() int32 {
@@ -4617,7 +4769,7 @@ type MsgSendInputRequest struct {
 
 func (x *MsgSendInputRequest) Reset() {
 	*x = MsgSendInputRequest{}
-	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[52]
+	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4629,7 +4781,7 @@ func (x *MsgSendInputRequest) String() string {
 func (*MsgSendInputRequest) ProtoMessage() {}
 
 func (x *MsgSendInputRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[52]
+	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4642,7 +4794,7 @@ func (x *MsgSendInputRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MsgSendInputRequest.ProtoReflect.Descriptor instead.
 func (*MsgSendInputRequest) Descriptor() ([]byte, []int) {
-	return file_internal_protocol_wirepb_wideboi_proto_rawDescGZIP(), []int{52}
+	return file_internal_protocol_wirepb_wideboi_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *MsgSendInputRequest) GetPaneId() int32 {
@@ -4684,7 +4836,7 @@ type MsgSendInputResponse struct {
 
 func (x *MsgSendInputResponse) Reset() {
 	*x = MsgSendInputResponse{}
-	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[53]
+	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4696,7 +4848,7 @@ func (x *MsgSendInputResponse) String() string {
 func (*MsgSendInputResponse) ProtoMessage() {}
 
 func (x *MsgSendInputResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[53]
+	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4709,7 +4861,7 @@ func (x *MsgSendInputResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MsgSendInputResponse.ProtoReflect.Descriptor instead.
 func (*MsgSendInputResponse) Descriptor() ([]byte, []int) {
-	return file_internal_protocol_wirepb_wideboi_proto_rawDescGZIP(), []int{53}
+	return file_internal_protocol_wirepb_wideboi_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *MsgSendInputResponse) GetPaneId() int32 {
@@ -4758,7 +4910,7 @@ type MsgCaptureRequest struct {
 
 func (x *MsgCaptureRequest) Reset() {
 	*x = MsgCaptureRequest{}
-	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[54]
+	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4770,7 +4922,7 @@ func (x *MsgCaptureRequest) String() string {
 func (*MsgCaptureRequest) ProtoMessage() {}
 
 func (x *MsgCaptureRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[54]
+	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4783,7 +4935,7 @@ func (x *MsgCaptureRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MsgCaptureRequest.ProtoReflect.Descriptor instead.
 func (*MsgCaptureRequest) Descriptor() ([]byte, []int) {
-	return file_internal_protocol_wirepb_wideboi_proto_rawDescGZIP(), []int{54}
+	return file_internal_protocol_wirepb_wideboi_proto_rawDescGZIP(), []int{56}
 }
 
 func (x *MsgCaptureRequest) GetPaneId() int32 {
@@ -4818,7 +4970,7 @@ type MsgCaptureResponse struct {
 
 func (x *MsgCaptureResponse) Reset() {
 	*x = MsgCaptureResponse{}
-	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[55]
+	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4830,7 +4982,7 @@ func (x *MsgCaptureResponse) String() string {
 func (*MsgCaptureResponse) ProtoMessage() {}
 
 func (x *MsgCaptureResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[55]
+	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4843,7 +4995,7 @@ func (x *MsgCaptureResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MsgCaptureResponse.ProtoReflect.Descriptor instead.
 func (*MsgCaptureResponse) Descriptor() ([]byte, []int) {
-	return file_internal_protocol_wirepb_wideboi_proto_rawDescGZIP(), []int{55}
+	return file_internal_protocol_wirepb_wideboi_proto_rawDescGZIP(), []int{57}
 }
 
 func (x *MsgCaptureResponse) GetPaneId() int32 {
@@ -4876,7 +5028,7 @@ type MsgClosePaneRequest struct {
 
 func (x *MsgClosePaneRequest) Reset() {
 	*x = MsgClosePaneRequest{}
-	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[56]
+	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[58]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4888,7 +5040,7 @@ func (x *MsgClosePaneRequest) String() string {
 func (*MsgClosePaneRequest) ProtoMessage() {}
 
 func (x *MsgClosePaneRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[56]
+	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[58]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4901,7 +5053,7 @@ func (x *MsgClosePaneRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MsgClosePaneRequest.ProtoReflect.Descriptor instead.
 func (*MsgClosePaneRequest) Descriptor() ([]byte, []int) {
-	return file_internal_protocol_wirepb_wideboi_proto_rawDescGZIP(), []int{56}
+	return file_internal_protocol_wirepb_wideboi_proto_rawDescGZIP(), []int{58}
 }
 
 func (x *MsgClosePaneRequest) GetPaneId() int32 {
@@ -4921,7 +5073,7 @@ type MsgClosePaneResponse struct {
 
 func (x *MsgClosePaneResponse) Reset() {
 	*x = MsgClosePaneResponse{}
-	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[57]
+	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[59]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4933,7 +5085,7 @@ func (x *MsgClosePaneResponse) String() string {
 func (*MsgClosePaneResponse) ProtoMessage() {}
 
 func (x *MsgClosePaneResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[57]
+	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[59]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4946,7 +5098,7 @@ func (x *MsgClosePaneResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MsgClosePaneResponse.ProtoReflect.Descriptor instead.
 func (*MsgClosePaneResponse) Descriptor() ([]byte, []int) {
-	return file_internal_protocol_wirepb_wideboi_proto_rawDescGZIP(), []int{57}
+	return file_internal_protocol_wirepb_wideboi_proto_rawDescGZIP(), []int{59}
 }
 
 func (x *MsgClosePaneResponse) GetPaneId() int32 {
@@ -4974,7 +5126,7 @@ type MsgRenamePaneRequest struct {
 
 func (x *MsgRenamePaneRequest) Reset() {
 	*x = MsgRenamePaneRequest{}
-	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[58]
+	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[60]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4986,7 +5138,7 @@ func (x *MsgRenamePaneRequest) String() string {
 func (*MsgRenamePaneRequest) ProtoMessage() {}
 
 func (x *MsgRenamePaneRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[58]
+	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[60]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4999,7 +5151,7 @@ func (x *MsgRenamePaneRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MsgRenamePaneRequest.ProtoReflect.Descriptor instead.
 func (*MsgRenamePaneRequest) Descriptor() ([]byte, []int) {
-	return file_internal_protocol_wirepb_wideboi_proto_rawDescGZIP(), []int{58}
+	return file_internal_protocol_wirepb_wideboi_proto_rawDescGZIP(), []int{60}
 }
 
 func (x *MsgRenamePaneRequest) GetPaneId() int32 {
@@ -5033,7 +5185,7 @@ type MsgRenamePaneResponse struct {
 
 func (x *MsgRenamePaneResponse) Reset() {
 	*x = MsgRenamePaneResponse{}
-	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[59]
+	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[61]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5045,7 +5197,7 @@ func (x *MsgRenamePaneResponse) String() string {
 func (*MsgRenamePaneResponse) ProtoMessage() {}
 
 func (x *MsgRenamePaneResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[59]
+	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[61]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5058,7 +5210,7 @@ func (x *MsgRenamePaneResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MsgRenamePaneResponse.ProtoReflect.Descriptor instead.
 func (*MsgRenamePaneResponse) Descriptor() ([]byte, []int) {
-	return file_internal_protocol_wirepb_wideboi_proto_rawDescGZIP(), []int{59}
+	return file_internal_protocol_wirepb_wideboi_proto_rawDescGZIP(), []int{61}
 }
 
 func (x *MsgRenamePaneResponse) GetPaneId() int32 {
@@ -5085,7 +5237,7 @@ type MsgTrafficRequest struct {
 
 func (x *MsgTrafficRequest) Reset() {
 	*x = MsgTrafficRequest{}
-	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[60]
+	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[62]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5097,7 +5249,7 @@ func (x *MsgTrafficRequest) String() string {
 func (*MsgTrafficRequest) ProtoMessage() {}
 
 func (x *MsgTrafficRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[60]
+	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[62]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5110,7 +5262,7 @@ func (x *MsgTrafficRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MsgTrafficRequest.ProtoReflect.Descriptor instead.
 func (*MsgTrafficRequest) Descriptor() ([]byte, []int) {
-	return file_internal_protocol_wirepb_wideboi_proto_rawDescGZIP(), []int{60}
+	return file_internal_protocol_wirepb_wideboi_proto_rawDescGZIP(), []int{62}
 }
 
 type TimingStat struct {
@@ -5124,7 +5276,7 @@ type TimingStat struct {
 
 func (x *TimingStat) Reset() {
 	*x = TimingStat{}
-	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[61]
+	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[63]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5136,7 +5288,7 @@ func (x *TimingStat) String() string {
 func (*TimingStat) ProtoMessage() {}
 
 func (x *TimingStat) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[61]
+	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[63]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5149,7 +5301,7 @@ func (x *TimingStat) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TimingStat.ProtoReflect.Descriptor instead.
 func (*TimingStat) Descriptor() ([]byte, []int) {
-	return file_internal_protocol_wirepb_wideboi_proto_rawDescGZIP(), []int{61}
+	return file_internal_protocol_wirepb_wideboi_proto_rawDescGZIP(), []int{63}
 }
 
 func (x *TimingStat) GetCount() uint64 {
@@ -5195,7 +5347,7 @@ type ClientTraffic struct {
 
 func (x *ClientTraffic) Reset() {
 	*x = ClientTraffic{}
-	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[62]
+	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[64]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5207,7 +5359,7 @@ func (x *ClientTraffic) String() string {
 func (*ClientTraffic) ProtoMessage() {}
 
 func (x *ClientTraffic) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[62]
+	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[64]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5220,7 +5372,7 @@ func (x *ClientTraffic) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClientTraffic.ProtoReflect.Descriptor instead.
 func (*ClientTraffic) Descriptor() ([]byte, []int) {
-	return file_internal_protocol_wirepb_wideboi_proto_rawDescGZIP(), []int{62}
+	return file_internal_protocol_wirepb_wideboi_proto_rawDescGZIP(), []int{64}
 }
 
 func (x *ClientTraffic) GetClientId() int32 {
@@ -5335,7 +5487,7 @@ type MsgTrafficStats struct {
 
 func (x *MsgTrafficStats) Reset() {
 	*x = MsgTrafficStats{}
-	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[63]
+	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[65]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5347,7 +5499,7 @@ func (x *MsgTrafficStats) String() string {
 func (*MsgTrafficStats) ProtoMessage() {}
 
 func (x *MsgTrafficStats) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[63]
+	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[65]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5360,7 +5512,7 @@ func (x *MsgTrafficStats) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MsgTrafficStats.ProtoReflect.Descriptor instead.
 func (*MsgTrafficStats) Descriptor() ([]byte, []int) {
-	return file_internal_protocol_wirepb_wideboi_proto_rawDescGZIP(), []int{63}
+	return file_internal_protocol_wirepb_wideboi_proto_rawDescGZIP(), []int{65}
 }
 
 func (x *MsgTrafficStats) GetUptimeMillis() int64 {
@@ -5419,7 +5571,7 @@ type MacroStep struct {
 
 func (x *MacroStep) Reset() {
 	*x = MacroStep{}
-	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[64]
+	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[66]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5431,7 +5583,7 @@ func (x *MacroStep) String() string {
 func (*MacroStep) ProtoMessage() {}
 
 func (x *MacroStep) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[64]
+	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[66]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5444,7 +5596,7 @@ func (x *MacroStep) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MacroStep.ProtoReflect.Descriptor instead.
 func (*MacroStep) Descriptor() ([]byte, []int) {
-	return file_internal_protocol_wirepb_wideboi_proto_rawDescGZIP(), []int{64}
+	return file_internal_protocol_wirepb_wideboi_proto_rawDescGZIP(), []int{66}
 }
 
 func (x *MacroStep) GetText() string {
@@ -5499,7 +5651,7 @@ type Macro struct {
 
 func (x *Macro) Reset() {
 	*x = Macro{}
-	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[65]
+	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[67]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5511,7 +5663,7 @@ func (x *Macro) String() string {
 func (*Macro) ProtoMessage() {}
 
 func (x *Macro) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[65]
+	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[67]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5524,7 +5676,7 @@ func (x *Macro) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Macro.ProtoReflect.Descriptor instead.
 func (*Macro) Descriptor() ([]byte, []int) {
-	return file_internal_protocol_wirepb_wideboi_proto_rawDescGZIP(), []int{65}
+	return file_internal_protocol_wirepb_wideboi_proto_rawDescGZIP(), []int{67}
 }
 
 func (x *Macro) GetName() string {
@@ -5550,7 +5702,7 @@ type MsgMacrosSnapshot struct {
 
 func (x *MsgMacrosSnapshot) Reset() {
 	*x = MsgMacrosSnapshot{}
-	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[66]
+	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[68]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5562,7 +5714,7 @@ func (x *MsgMacrosSnapshot) String() string {
 func (*MsgMacrosSnapshot) ProtoMessage() {}
 
 func (x *MsgMacrosSnapshot) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[66]
+	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[68]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5575,7 +5727,7 @@ func (x *MsgMacrosSnapshot) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MsgMacrosSnapshot.ProtoReflect.Descriptor instead.
 func (*MsgMacrosSnapshot) Descriptor() ([]byte, []int) {
-	return file_internal_protocol_wirepb_wideboi_proto_rawDescGZIP(), []int{66}
+	return file_internal_protocol_wirepb_wideboi_proto_rawDescGZIP(), []int{68}
 }
 
 func (x *MsgMacrosSnapshot) GetMacros() []*Macro {
@@ -5594,7 +5746,7 @@ type MsgSaveMacros struct {
 
 func (x *MsgSaveMacros) Reset() {
 	*x = MsgSaveMacros{}
-	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[67]
+	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[69]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5606,7 +5758,7 @@ func (x *MsgSaveMacros) String() string {
 func (*MsgSaveMacros) ProtoMessage() {}
 
 func (x *MsgSaveMacros) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[67]
+	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[69]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5619,7 +5771,7 @@ func (x *MsgSaveMacros) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MsgSaveMacros.ProtoReflect.Descriptor instead.
 func (*MsgSaveMacros) Descriptor() ([]byte, []int) {
-	return file_internal_protocol_wirepb_wideboi_proto_rawDescGZIP(), []int{67}
+	return file_internal_protocol_wirepb_wideboi_proto_rawDescGZIP(), []int{69}
 }
 
 func (x *MsgSaveMacros) GetMacros() []*Macro {
@@ -5643,7 +5795,7 @@ type MsgWebServerControlRequest struct {
 
 func (x *MsgWebServerControlRequest) Reset() {
 	*x = MsgWebServerControlRequest{}
-	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[68]
+	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[70]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5655,7 +5807,7 @@ func (x *MsgWebServerControlRequest) String() string {
 func (*MsgWebServerControlRequest) ProtoMessage() {}
 
 func (x *MsgWebServerControlRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[68]
+	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[70]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5668,7 +5820,7 @@ func (x *MsgWebServerControlRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MsgWebServerControlRequest.ProtoReflect.Descriptor instead.
 func (*MsgWebServerControlRequest) Descriptor() ([]byte, []int) {
-	return file_internal_protocol_wirepb_wideboi_proto_rawDescGZIP(), []int{68}
+	return file_internal_protocol_wirepb_wideboi_proto_rawDescGZIP(), []int{70}
 }
 
 func (x *MsgWebServerControlRequest) GetAction() WebServerAction {
@@ -5728,7 +5880,7 @@ type MsgWebServerControlResponse struct {
 
 func (x *MsgWebServerControlResponse) Reset() {
 	*x = MsgWebServerControlResponse{}
-	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[69]
+	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[71]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5740,7 +5892,7 @@ func (x *MsgWebServerControlResponse) String() string {
 func (*MsgWebServerControlResponse) ProtoMessage() {}
 
 func (x *MsgWebServerControlResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[69]
+	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[71]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5753,7 +5905,7 @@ func (x *MsgWebServerControlResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MsgWebServerControlResponse.ProtoReflect.Descriptor instead.
 func (*MsgWebServerControlResponse) Descriptor() ([]byte, []int) {
-	return file_internal_protocol_wirepb_wideboi_proto_rawDescGZIP(), []int{69}
+	return file_internal_protocol_wirepb_wideboi_proto_rawDescGZIP(), []int{71}
 }
 
 func (x *MsgWebServerControlResponse) GetRunning() bool {
@@ -5828,7 +5980,7 @@ type KeyBindingData struct {
 
 func (x *KeyBindingData) Reset() {
 	*x = KeyBindingData{}
-	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[70]
+	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[72]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5840,7 +5992,7 @@ func (x *KeyBindingData) String() string {
 func (*KeyBindingData) ProtoMessage() {}
 
 func (x *KeyBindingData) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[70]
+	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[72]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5853,7 +6005,7 @@ func (x *KeyBindingData) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use KeyBindingData.ProtoReflect.Descriptor instead.
 func (*KeyBindingData) Descriptor() ([]byte, []int) {
-	return file_internal_protocol_wirepb_wideboi_proto_rawDescGZIP(), []int{70}
+	return file_internal_protocol_wirepb_wideboi_proto_rawDescGZIP(), []int{72}
 }
 
 func (x *KeyBindingData) GetActionName() string {
@@ -5973,7 +6125,7 @@ type MsgConfigSnapshot struct {
 
 func (x *MsgConfigSnapshot) Reset() {
 	*x = MsgConfigSnapshot{}
-	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[71]
+	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[73]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5985,7 +6137,7 @@ func (x *MsgConfigSnapshot) String() string {
 func (*MsgConfigSnapshot) ProtoMessage() {}
 
 func (x *MsgConfigSnapshot) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[71]
+	mi := &file_internal_protocol_wirepb_wideboi_proto_msgTypes[73]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5998,7 +6150,7 @@ func (x *MsgConfigSnapshot) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MsgConfigSnapshot.ProtoReflect.Descriptor instead.
 func (*MsgConfigSnapshot) Descriptor() ([]byte, []int) {
-	return file_internal_protocol_wirepb_wideboi_proto_rawDescGZIP(), []int{71}
+	return file_internal_protocol_wirepb_wideboi_proto_rawDescGZIP(), []int{73}
 }
 
 func (x *MsgConfigSnapshot) GetWidthPresets() []int32 {
@@ -6165,7 +6317,7 @@ const file_internal_protocol_wirepb_wideboi_proto_rawDesc = "" +
 	"\x04text\x18\x03 \x01(\tR\x04text\x12\x1d\n" +
 	"\n" +
 	"unix_milli\x18\x04 \x01(\x03R\tunixMilli\x12\x14\n" +
-	"\x05error\x18\x05 \x01(\tR\x05error\"\x88\x12\n" +
+	"\x05error\x18\x05 \x01(\tR\x05error\"\xdf\x12\n" +
 	"\rServerMessage\x12B\n" +
 	"\vpane_update\x18\x01 \x01(\v2\x1f.wideboi.protocol.MsgPaneUpdateH\x00R\n" +
 	"paneUpdate\x12?\n" +
@@ -6199,7 +6351,8 @@ const file_internal_protocol_wirepb_wideboi_proto_rawDesc = "" +
 	"\x14wait_status_response\x18\x19 \x01(\v2'.wideboi.protocol.MsgWaitStatusResponseH\x00R\x12waitStatusResponse\x12K\n" +
 	"\x0epane_clipboard\x18\x1a \x01(\v2\".wideboi.protocol.MsgPaneClipboardH\x00R\rpaneClipboard\x12d\n" +
 	"\x17show_clipboard_response\x18\x1b \x01(\v2*.wideboi.protocol.MsgShowClipboardResponseH\x00R\x15showClipboardResponse\x122\n" +
-	"\x05event\x18\x1c \x01(\v2\x1a.wideboi.protocol.MsgEventH\x00R\x05eventB\x05\n" +
+	"\x05event\x18\x1c \x01(\v2\x1a.wideboi.protocol.MsgEventH\x00R\x05event\x12U\n" +
+	"\x12move_pane_response\x18\x1d \x01(\v2%.wideboi.protocol.MsgMovePaneResponseH\x00R\x10movePaneResponseB\x05\n" +
 	"\x03msg\"\xba\x01\n" +
 	"\bMsgEvent\x12\x12\n" +
 	"\x04type\x18\x01 \x01(\tR\x04type\x12\x17\n" +
@@ -6261,7 +6414,7 @@ const file_internal_protocol_wirepb_wideboi_proto_rawDesc = "" +
 	"\apane_id\x18\x01 \x01(\x05R\x06paneId\"\v\n" +
 	"\tMsgDetach\"\r\n" +
 	"\vMsgShutdown\"\x12\n" +
-	"\x10MsgStatusRequest\"\x91\x11\n" +
+	"\x10MsgStatusRequest\"\xe5\x11\n" +
 	"\rClientMessage\x125\n" +
 	"\x06attach\x18\x01 \x01(\v2\x1b.wideboi.protocol.MsgAttachH\x00R\x06attach\x12/\n" +
 	"\x04verb\x18\x02 \x01(\v2\x19.wideboi.protocol.MsgVerbH\x00R\x04verb\x122\n" +
@@ -6294,8 +6447,17 @@ const file_internal_protocol_wirepb_wideboi_proto_rawDesc = "" +
 	"\x13wait_output_request\x18\x1a \x01(\v2&.wideboi.protocol.MsgWaitOutputRequestH\x00R\x11waitOutputRequest\x12X\n" +
 	"\x13wait_status_request\x18\x1b \x01(\v2&.wideboi.protocol.MsgWaitStatusRequestH\x00R\x11waitStatusRequest\x12a\n" +
 	"\x16show_clipboard_request\x18\x1c \x01(\v2).wideboi.protocol.MsgShowClipboardRequestH\x00R\x14showClipboardRequest\x12>\n" +
-	"\tsubscribe\x18\x1d \x01(\v2\x1e.wideboi.protocol.MsgSubscribeH\x00R\tsubscribeB\x05\n" +
-	"\x03msg\"$\n" +
+	"\tsubscribe\x18\x1d \x01(\v2\x1e.wideboi.protocol.MsgSubscribeH\x00R\tsubscribe\x12R\n" +
+	"\x11move_pane_request\x18\x1e \x01(\v2$.wideboi.protocol.MsgMovePaneRequestH\x00R\x0fmovePaneRequestB\x05\n" +
+	"\x03msg\"x\n" +
+	"\x12MsgMovePaneRequest\x12\x17\n" +
+	"\apane_id\x18\x01 \x01(\x05R\x06paneId\x12%\n" +
+	"\x0etarget_session\x18\x02 \x01(\tR\rtargetSession\x12\"\n" +
+	"\rafter_pane_id\x18\x03 \x01(\x05R\vafterPaneId\"j\n" +
+	"\x13MsgMovePaneResponse\x12\x17\n" +
+	"\apane_id\x18\x01 \x01(\x05R\x06paneId\x12$\n" +
+	"\x0etarget_pane_id\x18\x02 \x01(\x05R\ftargetPaneId\x12\x14\n" +
+	"\x05error\x18\x03 \x01(\tR\x05error\"$\n" +
 	"\fMsgSubscribe\x12\x14\n" +
 	"\x05panes\x18\x01 \x03(\x05R\x05panes\"q\n" +
 	"\x14MsgWaitOutputRequest\x12\x17\n" +
@@ -6551,7 +6713,7 @@ func file_internal_protocol_wirepb_wideboi_proto_rawDescGZIP() []byte {
 }
 
 var file_internal_protocol_wirepb_wideboi_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
-var file_internal_protocol_wirepb_wideboi_proto_msgTypes = make([]protoimpl.MessageInfo, 78)
+var file_internal_protocol_wirepb_wideboi_proto_msgTypes = make([]protoimpl.MessageInfo, 80)
 var file_internal_protocol_wirepb_wideboi_proto_goTypes = []any{
 	(VerbType)(0),                       // 0: wideboi.protocol.VerbType
 	(PaneStatus)(0),                     // 1: wideboi.protocol.PaneStatus
@@ -6593,49 +6755,51 @@ var file_internal_protocol_wirepb_wideboi_proto_goTypes = []any{
 	(*MsgShutdown)(nil),                 // 37: wideboi.protocol.MsgShutdown
 	(*MsgStatusRequest)(nil),            // 38: wideboi.protocol.MsgStatusRequest
 	(*ClientMessage)(nil),               // 39: wideboi.protocol.ClientMessage
-	(*MsgSubscribe)(nil),                // 40: wideboi.protocol.MsgSubscribe
-	(*MsgWaitOutputRequest)(nil),        // 41: wideboi.protocol.MsgWaitOutputRequest
-	(*MsgWaitOutputResponse)(nil),       // 42: wideboi.protocol.MsgWaitOutputResponse
-	(*MsgWaitStatusRequest)(nil),        // 43: wideboi.protocol.MsgWaitStatusRequest
-	(*MsgWaitStatusResponse)(nil),       // 44: wideboi.protocol.MsgWaitStatusResponse
-	(*MsgSetPaneStatusRequest)(nil),     // 45: wideboi.protocol.MsgSetPaneStatusRequest
-	(*MsgSetPaneStatusResponse)(nil),    // 46: wideboi.protocol.MsgSetPaneStatusResponse
-	(*MsgPipePaneRequest)(nil),          // 47: wideboi.protocol.MsgPipePaneRequest
-	(*MsgPipePaneResponse)(nil),         // 48: wideboi.protocol.MsgPipePaneResponse
-	(*MsgDumpPaneRequest)(nil),          // 49: wideboi.protocol.MsgDumpPaneRequest
-	(*MsgDumpPaneResponse)(nil),         // 50: wideboi.protocol.MsgDumpPaneResponse
-	(*MsgUpgradeRequest)(nil),           // 51: wideboi.protocol.MsgUpgradeRequest
-	(*MsgUpgradeResponse)(nil),          // 52: wideboi.protocol.MsgUpgradeResponse
-	(*MsgWaitRequest)(nil),              // 53: wideboi.protocol.MsgWaitRequest
-	(*MsgWaitResponse)(nil),             // 54: wideboi.protocol.MsgWaitResponse
-	(*MsgSplitRequest)(nil),             // 55: wideboi.protocol.MsgSplitRequest
-	(*MsgSplitResponse)(nil),            // 56: wideboi.protocol.MsgSplitResponse
-	(*MsgSendInputRequest)(nil),         // 57: wideboi.protocol.MsgSendInputRequest
-	(*MsgSendInputResponse)(nil),        // 58: wideboi.protocol.MsgSendInputResponse
-	(*MsgCaptureRequest)(nil),           // 59: wideboi.protocol.MsgCaptureRequest
-	(*MsgCaptureResponse)(nil),          // 60: wideboi.protocol.MsgCaptureResponse
-	(*MsgClosePaneRequest)(nil),         // 61: wideboi.protocol.MsgClosePaneRequest
-	(*MsgClosePaneResponse)(nil),        // 62: wideboi.protocol.MsgClosePaneResponse
-	(*MsgRenamePaneRequest)(nil),        // 63: wideboi.protocol.MsgRenamePaneRequest
-	(*MsgRenamePaneResponse)(nil),       // 64: wideboi.protocol.MsgRenamePaneResponse
-	(*MsgTrafficRequest)(nil),           // 65: wideboi.protocol.MsgTrafficRequest
-	(*TimingStat)(nil),                  // 66: wideboi.protocol.TimingStat
-	(*ClientTraffic)(nil),               // 67: wideboi.protocol.ClientTraffic
-	(*MsgTrafficStats)(nil),             // 68: wideboi.protocol.MsgTrafficStats
-	(*MacroStep)(nil),                   // 69: wideboi.protocol.MacroStep
-	(*Macro)(nil),                       // 70: wideboi.protocol.Macro
-	(*MsgMacrosSnapshot)(nil),           // 71: wideboi.protocol.MsgMacrosSnapshot
-	(*MsgSaveMacros)(nil),               // 72: wideboi.protocol.MsgSaveMacros
-	(*MsgWebServerControlRequest)(nil),  // 73: wideboi.protocol.MsgWebServerControlRequest
-	(*MsgWebServerControlResponse)(nil), // 74: wideboi.protocol.MsgWebServerControlResponse
-	(*KeyBindingData)(nil),              // 75: wideboi.protocol.KeyBindingData
-	(*MsgConfigSnapshot)(nil),           // 76: wideboi.protocol.MsgConfigSnapshot
-	nil,                                 // 77: wideboi.protocol.MsgLayoutSnapshot.PaneStatusesEntry
-	nil,                                 // 78: wideboi.protocol.MsgLayoutSnapshot.PaneTitlesEntry
-	nil,                                 // 79: wideboi.protocol.MsgLayoutSnapshot.PaneActivitiesEntry
-	nil,                                 // 80: wideboi.protocol.MsgLayoutSnapshot.PaneScreenHashesEntry
-	nil,                                 // 81: wideboi.protocol.MsgPaneMetadata.UserVarsEntry
-	nil,                                 // 82: wideboi.protocol.MsgVerb.WidthsEntry
+	(*MsgMovePaneRequest)(nil),          // 40: wideboi.protocol.MsgMovePaneRequest
+	(*MsgMovePaneResponse)(nil),         // 41: wideboi.protocol.MsgMovePaneResponse
+	(*MsgSubscribe)(nil),                // 42: wideboi.protocol.MsgSubscribe
+	(*MsgWaitOutputRequest)(nil),        // 43: wideboi.protocol.MsgWaitOutputRequest
+	(*MsgWaitOutputResponse)(nil),       // 44: wideboi.protocol.MsgWaitOutputResponse
+	(*MsgWaitStatusRequest)(nil),        // 45: wideboi.protocol.MsgWaitStatusRequest
+	(*MsgWaitStatusResponse)(nil),       // 46: wideboi.protocol.MsgWaitStatusResponse
+	(*MsgSetPaneStatusRequest)(nil),     // 47: wideboi.protocol.MsgSetPaneStatusRequest
+	(*MsgSetPaneStatusResponse)(nil),    // 48: wideboi.protocol.MsgSetPaneStatusResponse
+	(*MsgPipePaneRequest)(nil),          // 49: wideboi.protocol.MsgPipePaneRequest
+	(*MsgPipePaneResponse)(nil),         // 50: wideboi.protocol.MsgPipePaneResponse
+	(*MsgDumpPaneRequest)(nil),          // 51: wideboi.protocol.MsgDumpPaneRequest
+	(*MsgDumpPaneResponse)(nil),         // 52: wideboi.protocol.MsgDumpPaneResponse
+	(*MsgUpgradeRequest)(nil),           // 53: wideboi.protocol.MsgUpgradeRequest
+	(*MsgUpgradeResponse)(nil),          // 54: wideboi.protocol.MsgUpgradeResponse
+	(*MsgWaitRequest)(nil),              // 55: wideboi.protocol.MsgWaitRequest
+	(*MsgWaitResponse)(nil),             // 56: wideboi.protocol.MsgWaitResponse
+	(*MsgSplitRequest)(nil),             // 57: wideboi.protocol.MsgSplitRequest
+	(*MsgSplitResponse)(nil),            // 58: wideboi.protocol.MsgSplitResponse
+	(*MsgSendInputRequest)(nil),         // 59: wideboi.protocol.MsgSendInputRequest
+	(*MsgSendInputResponse)(nil),        // 60: wideboi.protocol.MsgSendInputResponse
+	(*MsgCaptureRequest)(nil),           // 61: wideboi.protocol.MsgCaptureRequest
+	(*MsgCaptureResponse)(nil),          // 62: wideboi.protocol.MsgCaptureResponse
+	(*MsgClosePaneRequest)(nil),         // 63: wideboi.protocol.MsgClosePaneRequest
+	(*MsgClosePaneResponse)(nil),        // 64: wideboi.protocol.MsgClosePaneResponse
+	(*MsgRenamePaneRequest)(nil),        // 65: wideboi.protocol.MsgRenamePaneRequest
+	(*MsgRenamePaneResponse)(nil),       // 66: wideboi.protocol.MsgRenamePaneResponse
+	(*MsgTrafficRequest)(nil),           // 67: wideboi.protocol.MsgTrafficRequest
+	(*TimingStat)(nil),                  // 68: wideboi.protocol.TimingStat
+	(*ClientTraffic)(nil),               // 69: wideboi.protocol.ClientTraffic
+	(*MsgTrafficStats)(nil),             // 70: wideboi.protocol.MsgTrafficStats
+	(*MacroStep)(nil),                   // 71: wideboi.protocol.MacroStep
+	(*Macro)(nil),                       // 72: wideboi.protocol.Macro
+	(*MsgMacrosSnapshot)(nil),           // 73: wideboi.protocol.MsgMacrosSnapshot
+	(*MsgSaveMacros)(nil),               // 74: wideboi.protocol.MsgSaveMacros
+	(*MsgWebServerControlRequest)(nil),  // 75: wideboi.protocol.MsgWebServerControlRequest
+	(*MsgWebServerControlResponse)(nil), // 76: wideboi.protocol.MsgWebServerControlResponse
+	(*KeyBindingData)(nil),              // 77: wideboi.protocol.KeyBindingData
+	(*MsgConfigSnapshot)(nil),           // 78: wideboi.protocol.MsgConfigSnapshot
+	nil,                                 // 79: wideboi.protocol.MsgLayoutSnapshot.PaneStatusesEntry
+	nil,                                 // 80: wideboi.protocol.MsgLayoutSnapshot.PaneTitlesEntry
+	nil,                                 // 81: wideboi.protocol.MsgLayoutSnapshot.PaneActivitiesEntry
+	nil,                                 // 82: wideboi.protocol.MsgLayoutSnapshot.PaneScreenHashesEntry
+	nil,                                 // 83: wideboi.protocol.MsgPaneMetadata.UserVarsEntry
+	nil,                                 // 84: wideboi.protocol.MsgVerb.WidthsEntry
 }
 var file_internal_protocol_wirepb_wideboi_proto_depIdxs = []int32{
 	2,  // 0: wideboi.protocol.ColorData.kind:type_name -> wideboi.protocol.ColorKind
@@ -6648,95 +6812,97 @@ var file_internal_protocol_wirepb_wideboi_proto_depIdxs = []int32{
 	7,  // 7: wideboi.protocol.PaneRow.cells:type_name -> wideboi.protocol.CellData
 	10, // 8: wideboi.protocol.MsgPanePatch.changed_rows:type_name -> wideboi.protocol.PaneRow
 	12, // 9: wideboi.protocol.MsgLayoutSnapshot.columns:type_name -> wideboi.protocol.ColumnData
-	77, // 10: wideboi.protocol.MsgLayoutSnapshot.pane_statuses:type_name -> wideboi.protocol.MsgLayoutSnapshot.PaneStatusesEntry
-	78, // 11: wideboi.protocol.MsgLayoutSnapshot.pane_titles:type_name -> wideboi.protocol.MsgLayoutSnapshot.PaneTitlesEntry
-	79, // 12: wideboi.protocol.MsgLayoutSnapshot.pane_activities:type_name -> wideboi.protocol.MsgLayoutSnapshot.PaneActivitiesEntry
-	80, // 13: wideboi.protocol.MsgLayoutSnapshot.pane_screen_hashes:type_name -> wideboi.protocol.MsgLayoutSnapshot.PaneScreenHashesEntry
+	79, // 10: wideboi.protocol.MsgLayoutSnapshot.pane_statuses:type_name -> wideboi.protocol.MsgLayoutSnapshot.PaneStatusesEntry
+	80, // 11: wideboi.protocol.MsgLayoutSnapshot.pane_titles:type_name -> wideboi.protocol.MsgLayoutSnapshot.PaneTitlesEntry
+	81, // 12: wideboi.protocol.MsgLayoutSnapshot.pane_activities:type_name -> wideboi.protocol.MsgLayoutSnapshot.PaneActivitiesEntry
+	82, // 13: wideboi.protocol.MsgLayoutSnapshot.pane_screen_hashes:type_name -> wideboi.protocol.MsgLayoutSnapshot.PaneScreenHashesEntry
 	1,  // 14: wideboi.protocol.PaneActivity.state:type_name -> wideboi.protocol.PaneStatus
-	81, // 15: wideboi.protocol.MsgPaneMetadata.user_vars:type_name -> wideboi.protocol.MsgPaneMetadata.UserVarsEntry
+	83, // 15: wideboi.protocol.MsgPaneMetadata.user_vars:type_name -> wideboi.protocol.MsgPaneMetadata.UserVarsEntry
 	9,  // 16: wideboi.protocol.ServerMessage.pane_update:type_name -> wideboi.protocol.MsgPaneUpdate
 	11, // 17: wideboi.protocol.ServerMessage.pane_patch:type_name -> wideboi.protocol.MsgPanePatch
 	13, // 18: wideboi.protocol.ServerMessage.layout_snapshot:type_name -> wideboi.protocol.MsgLayoutSnapshot
 	15, // 19: wideboi.protocol.ServerMessage.pane_created:type_name -> wideboi.protocol.MsgPaneCreated
 	16, // 20: wideboi.protocol.ServerMessage.pane_closed:type_name -> wideboi.protocol.MsgPaneClosed
 	17, // 21: wideboi.protocol.ServerMessage.pane_metadata:type_name -> wideboi.protocol.MsgPaneMetadata
-	68, // 22: wideboi.protocol.ServerMessage.traffic_stats:type_name -> wideboi.protocol.MsgTrafficStats
+	70, // 22: wideboi.protocol.ServerMessage.traffic_stats:type_name -> wideboi.protocol.MsgTrafficStats
 	18, // 23: wideboi.protocol.ServerMessage.focus_pane:type_name -> wideboi.protocol.MsgFocusPane
-	56, // 24: wideboi.protocol.ServerMessage.split_response:type_name -> wideboi.protocol.MsgSplitResponse
-	58, // 25: wideboi.protocol.ServerMessage.send_input_response:type_name -> wideboi.protocol.MsgSendInputResponse
-	60, // 26: wideboi.protocol.ServerMessage.capture_response:type_name -> wideboi.protocol.MsgCaptureResponse
-	62, // 27: wideboi.protocol.ServerMessage.close_pane_response:type_name -> wideboi.protocol.MsgClosePaneResponse
+	58, // 24: wideboi.protocol.ServerMessage.split_response:type_name -> wideboi.protocol.MsgSplitResponse
+	60, // 25: wideboi.protocol.ServerMessage.send_input_response:type_name -> wideboi.protocol.MsgSendInputResponse
+	62, // 26: wideboi.protocol.ServerMessage.capture_response:type_name -> wideboi.protocol.MsgCaptureResponse
+	64, // 27: wideboi.protocol.ServerMessage.close_pane_response:type_name -> wideboi.protocol.MsgClosePaneResponse
 	34, // 28: wideboi.protocol.ServerMessage.history_snapshot:type_name -> wideboi.protocol.MsgHistorySnapshot
-	54, // 29: wideboi.protocol.ServerMessage.wait_response:type_name -> wideboi.protocol.MsgWaitResponse
-	71, // 30: wideboi.protocol.ServerMessage.macros_snapshot:type_name -> wideboi.protocol.MsgMacrosSnapshot
-	52, // 31: wideboi.protocol.ServerMessage.upgrade_response:type_name -> wideboi.protocol.MsgUpgradeResponse
-	74, // 32: wideboi.protocol.ServerMessage.web_server_control_response:type_name -> wideboi.protocol.MsgWebServerControlResponse
-	76, // 33: wideboi.protocol.ServerMessage.config_snapshot:type_name -> wideboi.protocol.MsgConfigSnapshot
+	56, // 29: wideboi.protocol.ServerMessage.wait_response:type_name -> wideboi.protocol.MsgWaitResponse
+	73, // 30: wideboi.protocol.ServerMessage.macros_snapshot:type_name -> wideboi.protocol.MsgMacrosSnapshot
+	54, // 31: wideboi.protocol.ServerMessage.upgrade_response:type_name -> wideboi.protocol.MsgUpgradeResponse
+	76, // 32: wideboi.protocol.ServerMessage.web_server_control_response:type_name -> wideboi.protocol.MsgWebServerControlResponse
+	78, // 33: wideboi.protocol.ServerMessage.config_snapshot:type_name -> wideboi.protocol.MsgConfigSnapshot
 	19, // 34: wideboi.protocol.ServerMessage.pane_notification:type_name -> wideboi.protocol.MsgPaneNotification
-	64, // 35: wideboi.protocol.ServerMessage.rename_pane_response:type_name -> wideboi.protocol.MsgRenamePaneResponse
-	50, // 36: wideboi.protocol.ServerMessage.dump_pane_response:type_name -> wideboi.protocol.MsgDumpPaneResponse
-	48, // 37: wideboi.protocol.ServerMessage.pipe_pane_response:type_name -> wideboi.protocol.MsgPipePaneResponse
-	46, // 38: wideboi.protocol.ServerMessage.set_pane_status_response:type_name -> wideboi.protocol.MsgSetPaneStatusResponse
-	42, // 39: wideboi.protocol.ServerMessage.wait_output_response:type_name -> wideboi.protocol.MsgWaitOutputResponse
-	44, // 40: wideboi.protocol.ServerMessage.wait_status_response:type_name -> wideboi.protocol.MsgWaitStatusResponse
+	66, // 35: wideboi.protocol.ServerMessage.rename_pane_response:type_name -> wideboi.protocol.MsgRenamePaneResponse
+	52, // 36: wideboi.protocol.ServerMessage.dump_pane_response:type_name -> wideboi.protocol.MsgDumpPaneResponse
+	50, // 37: wideboi.protocol.ServerMessage.pipe_pane_response:type_name -> wideboi.protocol.MsgPipePaneResponse
+	48, // 38: wideboi.protocol.ServerMessage.set_pane_status_response:type_name -> wideboi.protocol.MsgSetPaneStatusResponse
+	44, // 39: wideboi.protocol.ServerMessage.wait_output_response:type_name -> wideboi.protocol.MsgWaitOutputResponse
+	46, // 40: wideboi.protocol.ServerMessage.wait_status_response:type_name -> wideboi.protocol.MsgWaitStatusResponse
 	20, // 41: wideboi.protocol.ServerMessage.pane_clipboard:type_name -> wideboi.protocol.MsgPaneClipboard
 	22, // 42: wideboi.protocol.ServerMessage.show_clipboard_response:type_name -> wideboi.protocol.MsgShowClipboardResponse
 	24, // 43: wideboi.protocol.ServerMessage.event:type_name -> wideboi.protocol.MsgEvent
-	1,  // 44: wideboi.protocol.MsgEvent.status:type_name -> wideboi.protocol.PaneStatus
-	0,  // 45: wideboi.protocol.MsgVerb.verb:type_name -> wideboi.protocol.VerbType
-	82, // 46: wideboi.protocol.MsgVerb.widths:type_name -> wideboi.protocol.MsgVerb.WidthsEntry
-	3,  // 47: wideboi.protocol.MsgMouse.kind:type_name -> wideboi.protocol.MouseKind
-	29, // 48: wideboi.protocol.MsgInput.key:type_name -> wideboi.protocol.KeyData
-	25, // 49: wideboi.protocol.ClientMessage.attach:type_name -> wideboi.protocol.MsgAttach
-	26, // 50: wideboi.protocol.ClientMessage.verb:type_name -> wideboi.protocol.MsgVerb
-	28, // 51: wideboi.protocol.ClientMessage.mouse:type_name -> wideboi.protocol.MsgMouse
-	30, // 52: wideboi.protocol.ClientMessage.input:type_name -> wideboi.protocol.MsgInput
-	31, // 53: wideboi.protocol.ClientMessage.resize:type_name -> wideboi.protocol.MsgResize
-	32, // 54: wideboi.protocol.ClientMessage.scroll:type_name -> wideboi.protocol.MsgScroll
-	35, // 55: wideboi.protocol.ClientMessage.pane_resync:type_name -> wideboi.protocol.MsgPaneResync
-	36, // 56: wideboi.protocol.ClientMessage.detach:type_name -> wideboi.protocol.MsgDetach
-	37, // 57: wideboi.protocol.ClientMessage.shutdown:type_name -> wideboi.protocol.MsgShutdown
-	38, // 58: wideboi.protocol.ClientMessage.status_request:type_name -> wideboi.protocol.MsgStatusRequest
-	65, // 59: wideboi.protocol.ClientMessage.traffic_request:type_name -> wideboi.protocol.MsgTrafficRequest
-	55, // 60: wideboi.protocol.ClientMessage.split_request:type_name -> wideboi.protocol.MsgSplitRequest
-	57, // 61: wideboi.protocol.ClientMessage.send_input_request:type_name -> wideboi.protocol.MsgSendInputRequest
-	59, // 62: wideboi.protocol.ClientMessage.capture_request:type_name -> wideboi.protocol.MsgCaptureRequest
-	61, // 63: wideboi.protocol.ClientMessage.close_pane_request:type_name -> wideboi.protocol.MsgClosePaneRequest
-	33, // 64: wideboi.protocol.ClientMessage.history_request:type_name -> wideboi.protocol.MsgHistoryRequest
-	53, // 65: wideboi.protocol.ClientMessage.wait_request:type_name -> wideboi.protocol.MsgWaitRequest
-	27, // 66: wideboi.protocol.ClientMessage.set_pane_width:type_name -> wideboi.protocol.MsgSetPaneWidth
-	72, // 67: wideboi.protocol.ClientMessage.save_macros:type_name -> wideboi.protocol.MsgSaveMacros
-	51, // 68: wideboi.protocol.ClientMessage.upgrade_request:type_name -> wideboi.protocol.MsgUpgradeRequest
-	73, // 69: wideboi.protocol.ClientMessage.web_server_control_request:type_name -> wideboi.protocol.MsgWebServerControlRequest
-	63, // 70: wideboi.protocol.ClientMessage.rename_pane_request:type_name -> wideboi.protocol.MsgRenamePaneRequest
-	49, // 71: wideboi.protocol.ClientMessage.dump_pane_request:type_name -> wideboi.protocol.MsgDumpPaneRequest
-	47, // 72: wideboi.protocol.ClientMessage.pipe_pane_request:type_name -> wideboi.protocol.MsgPipePaneRequest
-	45, // 73: wideboi.protocol.ClientMessage.set_pane_status_request:type_name -> wideboi.protocol.MsgSetPaneStatusRequest
-	41, // 74: wideboi.protocol.ClientMessage.wait_output_request:type_name -> wideboi.protocol.MsgWaitOutputRequest
-	43, // 75: wideboi.protocol.ClientMessage.wait_status_request:type_name -> wideboi.protocol.MsgWaitStatusRequest
-	21, // 76: wideboi.protocol.ClientMessage.show_clipboard_request:type_name -> wideboi.protocol.MsgShowClipboardRequest
-	40, // 77: wideboi.protocol.ClientMessage.subscribe:type_name -> wideboi.protocol.MsgSubscribe
-	1,  // 78: wideboi.protocol.MsgWaitStatusRequest.until:type_name -> wideboi.protocol.PaneStatus
-	1,  // 79: wideboi.protocol.MsgWaitStatusResponse.status:type_name -> wideboi.protocol.PaneStatus
-	1,  // 80: wideboi.protocol.MsgSetPaneStatusRequest.status:type_name -> wideboi.protocol.PaneStatus
-	66, // 81: wideboi.protocol.ClientTraffic.encode:type_name -> wideboi.protocol.TimingStat
-	67, // 82: wideboi.protocol.MsgTrafficStats.clients:type_name -> wideboi.protocol.ClientTraffic
-	67, // 83: wideboi.protocol.MsgTrafficStats.departed:type_name -> wideboi.protocol.ClientTraffic
-	66, // 84: wideboi.protocol.MsgTrafficStats.render:type_name -> wideboi.protocol.TimingStat
-	66, // 85: wideboi.protocol.MsgTrafficStats.build_patch:type_name -> wideboi.protocol.TimingStat
-	69, // 86: wideboi.protocol.Macro.steps:type_name -> wideboi.protocol.MacroStep
-	70, // 87: wideboi.protocol.MsgMacrosSnapshot.macros:type_name -> wideboi.protocol.Macro
-	70, // 88: wideboi.protocol.MsgSaveMacros.macros:type_name -> wideboi.protocol.Macro
-	4,  // 89: wideboi.protocol.MsgWebServerControlRequest.action:type_name -> wideboi.protocol.WebServerAction
-	0,  // 90: wideboi.protocol.KeyBindingData.verb:type_name -> wideboi.protocol.VerbType
-	75, // 91: wideboi.protocol.MsgConfigSnapshot.bindings:type_name -> wideboi.protocol.KeyBindingData
-	1,  // 92: wideboi.protocol.MsgLayoutSnapshot.PaneStatusesEntry.value:type_name -> wideboi.protocol.PaneStatus
-	14, // 93: wideboi.protocol.MsgLayoutSnapshot.PaneActivitiesEntry.value:type_name -> wideboi.protocol.PaneActivity
-	94, // [94:94] is the sub-list for method output_type
-	94, // [94:94] is the sub-list for method input_type
-	94, // [94:94] is the sub-list for extension type_name
-	94, // [94:94] is the sub-list for extension extendee
-	0,  // [0:94] is the sub-list for field type_name
+	41, // 44: wideboi.protocol.ServerMessage.move_pane_response:type_name -> wideboi.protocol.MsgMovePaneResponse
+	1,  // 45: wideboi.protocol.MsgEvent.status:type_name -> wideboi.protocol.PaneStatus
+	0,  // 46: wideboi.protocol.MsgVerb.verb:type_name -> wideboi.protocol.VerbType
+	84, // 47: wideboi.protocol.MsgVerb.widths:type_name -> wideboi.protocol.MsgVerb.WidthsEntry
+	3,  // 48: wideboi.protocol.MsgMouse.kind:type_name -> wideboi.protocol.MouseKind
+	29, // 49: wideboi.protocol.MsgInput.key:type_name -> wideboi.protocol.KeyData
+	25, // 50: wideboi.protocol.ClientMessage.attach:type_name -> wideboi.protocol.MsgAttach
+	26, // 51: wideboi.protocol.ClientMessage.verb:type_name -> wideboi.protocol.MsgVerb
+	28, // 52: wideboi.protocol.ClientMessage.mouse:type_name -> wideboi.protocol.MsgMouse
+	30, // 53: wideboi.protocol.ClientMessage.input:type_name -> wideboi.protocol.MsgInput
+	31, // 54: wideboi.protocol.ClientMessage.resize:type_name -> wideboi.protocol.MsgResize
+	32, // 55: wideboi.protocol.ClientMessage.scroll:type_name -> wideboi.protocol.MsgScroll
+	35, // 56: wideboi.protocol.ClientMessage.pane_resync:type_name -> wideboi.protocol.MsgPaneResync
+	36, // 57: wideboi.protocol.ClientMessage.detach:type_name -> wideboi.protocol.MsgDetach
+	37, // 58: wideboi.protocol.ClientMessage.shutdown:type_name -> wideboi.protocol.MsgShutdown
+	38, // 59: wideboi.protocol.ClientMessage.status_request:type_name -> wideboi.protocol.MsgStatusRequest
+	67, // 60: wideboi.protocol.ClientMessage.traffic_request:type_name -> wideboi.protocol.MsgTrafficRequest
+	57, // 61: wideboi.protocol.ClientMessage.split_request:type_name -> wideboi.protocol.MsgSplitRequest
+	59, // 62: wideboi.protocol.ClientMessage.send_input_request:type_name -> wideboi.protocol.MsgSendInputRequest
+	61, // 63: wideboi.protocol.ClientMessage.capture_request:type_name -> wideboi.protocol.MsgCaptureRequest
+	63, // 64: wideboi.protocol.ClientMessage.close_pane_request:type_name -> wideboi.protocol.MsgClosePaneRequest
+	33, // 65: wideboi.protocol.ClientMessage.history_request:type_name -> wideboi.protocol.MsgHistoryRequest
+	55, // 66: wideboi.protocol.ClientMessage.wait_request:type_name -> wideboi.protocol.MsgWaitRequest
+	27, // 67: wideboi.protocol.ClientMessage.set_pane_width:type_name -> wideboi.protocol.MsgSetPaneWidth
+	74, // 68: wideboi.protocol.ClientMessage.save_macros:type_name -> wideboi.protocol.MsgSaveMacros
+	53, // 69: wideboi.protocol.ClientMessage.upgrade_request:type_name -> wideboi.protocol.MsgUpgradeRequest
+	75, // 70: wideboi.protocol.ClientMessage.web_server_control_request:type_name -> wideboi.protocol.MsgWebServerControlRequest
+	65, // 71: wideboi.protocol.ClientMessage.rename_pane_request:type_name -> wideboi.protocol.MsgRenamePaneRequest
+	51, // 72: wideboi.protocol.ClientMessage.dump_pane_request:type_name -> wideboi.protocol.MsgDumpPaneRequest
+	49, // 73: wideboi.protocol.ClientMessage.pipe_pane_request:type_name -> wideboi.protocol.MsgPipePaneRequest
+	47, // 74: wideboi.protocol.ClientMessage.set_pane_status_request:type_name -> wideboi.protocol.MsgSetPaneStatusRequest
+	43, // 75: wideboi.protocol.ClientMessage.wait_output_request:type_name -> wideboi.protocol.MsgWaitOutputRequest
+	45, // 76: wideboi.protocol.ClientMessage.wait_status_request:type_name -> wideboi.protocol.MsgWaitStatusRequest
+	21, // 77: wideboi.protocol.ClientMessage.show_clipboard_request:type_name -> wideboi.protocol.MsgShowClipboardRequest
+	42, // 78: wideboi.protocol.ClientMessage.subscribe:type_name -> wideboi.protocol.MsgSubscribe
+	40, // 79: wideboi.protocol.ClientMessage.move_pane_request:type_name -> wideboi.protocol.MsgMovePaneRequest
+	1,  // 80: wideboi.protocol.MsgWaitStatusRequest.until:type_name -> wideboi.protocol.PaneStatus
+	1,  // 81: wideboi.protocol.MsgWaitStatusResponse.status:type_name -> wideboi.protocol.PaneStatus
+	1,  // 82: wideboi.protocol.MsgSetPaneStatusRequest.status:type_name -> wideboi.protocol.PaneStatus
+	68, // 83: wideboi.protocol.ClientTraffic.encode:type_name -> wideboi.protocol.TimingStat
+	69, // 84: wideboi.protocol.MsgTrafficStats.clients:type_name -> wideboi.protocol.ClientTraffic
+	69, // 85: wideboi.protocol.MsgTrafficStats.departed:type_name -> wideboi.protocol.ClientTraffic
+	68, // 86: wideboi.protocol.MsgTrafficStats.render:type_name -> wideboi.protocol.TimingStat
+	68, // 87: wideboi.protocol.MsgTrafficStats.build_patch:type_name -> wideboi.protocol.TimingStat
+	71, // 88: wideboi.protocol.Macro.steps:type_name -> wideboi.protocol.MacroStep
+	72, // 89: wideboi.protocol.MsgMacrosSnapshot.macros:type_name -> wideboi.protocol.Macro
+	72, // 90: wideboi.protocol.MsgSaveMacros.macros:type_name -> wideboi.protocol.Macro
+	4,  // 91: wideboi.protocol.MsgWebServerControlRequest.action:type_name -> wideboi.protocol.WebServerAction
+	0,  // 92: wideboi.protocol.KeyBindingData.verb:type_name -> wideboi.protocol.VerbType
+	77, // 93: wideboi.protocol.MsgConfigSnapshot.bindings:type_name -> wideboi.protocol.KeyBindingData
+	1,  // 94: wideboi.protocol.MsgLayoutSnapshot.PaneStatusesEntry.value:type_name -> wideboi.protocol.PaneStatus
+	14, // 95: wideboi.protocol.MsgLayoutSnapshot.PaneActivitiesEntry.value:type_name -> wideboi.protocol.PaneActivity
+	96, // [96:96] is the sub-list for method output_type
+	96, // [96:96] is the sub-list for method input_type
+	96, // [96:96] is the sub-list for extension type_name
+	96, // [96:96] is the sub-list for extension extendee
+	0,  // [0:96] is the sub-list for field type_name
 }
 
 func init() { file_internal_protocol_wirepb_wideboi_proto_init() }
@@ -6773,6 +6939,7 @@ func file_internal_protocol_wirepb_wideboi_proto_init() {
 		(*ServerMessage_PaneClipboard)(nil),
 		(*ServerMessage_ShowClipboardResponse)(nil),
 		(*ServerMessage_Event)(nil),
+		(*ServerMessage_MovePaneResponse)(nil),
 	}
 	file_internal_protocol_wirepb_wideboi_proto_msgTypes[34].OneofWrappers = []any{
 		(*ClientMessage_Attach)(nil),
@@ -6804,6 +6971,7 @@ func file_internal_protocol_wirepb_wideboi_proto_init() {
 		(*ClientMessage_WaitStatusRequest)(nil),
 		(*ClientMessage_ShowClipboardRequest)(nil),
 		(*ClientMessage_Subscribe)(nil),
+		(*ClientMessage_MovePaneRequest)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -6811,7 +6979,7 @@ func file_internal_protocol_wirepb_wideboi_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_internal_protocol_wirepb_wideboi_proto_rawDesc), len(file_internal_protocol_wirepb_wideboi_proto_rawDesc)),
 			NumEnums:      5,
-			NumMessages:   78,
+			NumMessages:   80,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
