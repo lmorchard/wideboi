@@ -240,6 +240,12 @@ func (s *Server) saveCheckpointIfChanged() {
 	if string(data) == s.lastCheckpoint {
 		return
 	}
+	// Teardown empties the pane map before the session ends. A
+	// checkpoint of nothing is not a layout to come back to, and
+	// writing it would throw away the last one that was.
+	if err := cp.Validate(); err != nil {
+		return
+	}
 	if err := WriteCheckpoint(path, cp); err != nil {
 		slog.Warn("cannot write session checkpoint", "path", path, "err", err)
 		return

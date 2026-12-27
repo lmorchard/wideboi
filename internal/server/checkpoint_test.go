@@ -201,6 +201,37 @@ func TestRestoreCheckpointRebuildsLayout(t *testing.T) {
 	}
 }
 
+// TestSaveCheckpointKeepsTheLastGoodFile: teardown empties the pane
+// map, and a checkpoint written then would be a file nothing can
+// restore. The last layout that existed stays.
+func TestSaveCheckpointKeepsTheLastGoodFile(t *testing.T) {
+	s := newCheckpointTestServer(t)
+	pane := spawnTestPane(t, s)
+	path := filepath.Join(t.TempDir(), "sessions", "work.json")
+	s.SetCheckpointPath(path)
+
+	s.saveCheckpointIfChanged()
+	good, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("first save wrote nothing: %v", err)
+	}
+
+	// The pane exits; the next tick has no layout to record.
+	s.mu.Lock()
+	s.strip.KillPane(pane.ID())
+	delete(s.panes, pane.ID())
+	s.mu.Unlock()
+	s.saveCheckpointIfChanged()
+
+	after, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("checkpoint vanished after the panes did: %v", err)
+	}
+	if string(after) != string(good) {
+		t.Fatalf("checkpoint overwritten with an unrestorable layout:\n%s", after)
+	}
+}
+
 // TestRestoreCheckpointRefusesInvalid keeps a bad file from becoming a
 // broken session.
 func TestRestoreCheckpointRefusesInvalid(t *testing.T) {
