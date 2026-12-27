@@ -1186,6 +1186,26 @@ func registerBuiltins(r *Registry) {
 	})
 
 	r.Register(Command{
+		Name:        "follow",
+		Aliases:     []string{"f"},
+		Description: "Mirror another client's focus and scroll (inside an attached client)",
+		Category:    "Session",
+		ArgsUsage:   "[client-id]",
+		Run: func(ctx context.Context, inv Invocation) error {
+			return ErrClientLocal
+		},
+	})
+
+	r.Register(Command{
+		Name:        "unfollow",
+		Description: "Stop mirroring another client (inside an attached client)",
+		Category:    "Session",
+		Run: func(ctx context.Context, inv Invocation) error {
+			return ErrClientLocal
+		},
+	})
+
+	r.Register(Command{
 		Name:        "help",
 		Aliases:     []string{"?"},
 		Description: "Show available commands or command details",

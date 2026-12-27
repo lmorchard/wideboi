@@ -17,6 +17,10 @@ import (
 var (
 	ErrUnknownCommand = errors.New("unknown command")
 	ErrRPCTimeout     = errors.New("timeout waiting for server response")
+	// ErrClientLocal marks a command the attached client runs on
+	// itself -- follow and unfollow change which client mirrors which,
+	// so a separate connection cannot run them for the caller.
+	ErrClientLocal = errors.New("this command runs inside an attached client, not as a separate command connection")
 )
 
 // Invocation carries execution context for a command.

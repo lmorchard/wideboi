@@ -326,6 +326,6 @@ func TestEventBackpressureDropsOldestAndReportsGap(t *testing.T) {
 
 	cancel()
 	s.mu.Lock()
-	s.removeTransportLocked(sub)
+	_ = s.removeTransportLocked(sub)
 	s.mu.Unlock()
 }

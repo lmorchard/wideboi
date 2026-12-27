@@ -78,6 +78,12 @@ type Config struct {
 	// default) or "off".
 	HostStatus string        `toml:"host_status"`
 	Macros     []MacroConfig `toml:"macros"`
+	// FollowSet, FollowID and FollowReadOnly come from the attach
+	// command line, not the config file: they describe this attach, not
+	// the session. FollowID 0 means "the first other client" (#329).
+	FollowSet      bool `toml:"-"`
+	FollowID       int  `toml:"-"`
+	FollowReadOnly bool `toml:"-"`
 }
 
 // MacroStepConfig describes one step in a configured input macro.

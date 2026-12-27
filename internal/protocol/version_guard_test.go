@@ -24,6 +24,7 @@ import (
 // 4. Record the new Version and sha256 below.
 var wireSchemaHashes = map[uint32]string{
 	35: "03ef43ef301acead185becf85acc96db01b218f6ff7d37f85fe22f2fddea33a9",
+	36: "f40afd1e6d9bbb7dfa05d8405ff4136489657acca915e058fc1576a3d93cd15a",
 	14: "cc285ebd8a3ea0a5673d106f86a2879695035b9035c18c5f862c06c923d96754",
 	15: "fee133898f4e878d0dbe8debd00d7f7804ebe95e5a36741fa0189cfd1cc4a17f",
 	16: "47a55b59b89199a5b1c94ab05b00aecd79374f954cc8469a011d222ee3705833",

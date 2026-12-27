@@ -181,8 +181,13 @@ type Server struct {
 	queryTheme   QueryTheme
 	traffic      map[transport.Transport]*clientTraffic
 	nextClientID int
-	departed     protocol.ClientTraffic
-	started      time.Time
+	// follows maps a follower to the leader it mirrors; followers is
+	// the reverse index. Both exist only while follow mode is in use.
+	// All under s.mu; see follow.go.
+	follows   map[transport.Transport]transport.Transport
+	followers map[transport.Transport]map[transport.Transport]struct{}
+	departed  protocol.ClientTraffic
+	started   time.Time
 	// timing turns on render, patch-build and encode timing; see
 	// SetTrafficTiming. renderTiming and buildTiming accumulate it.
 	timing       bool

@@ -352,6 +352,23 @@ Multiple clients can attach to the same session simultaneously:
 - **Cursor reveal:** Background output leaves each pane's horizontal pan alone. Typing or pasting moves the pan just enough to show the cursor, including its resulting position.
 - **Disconnection:** When the current size owner disconnects, the session preserves its established dimensions.
 
+### Follow Mode (Pair Programming and Demos)
+
+Follow mode mirrors one client's focus and scroll onto another. Each client normally keeps its own focus, layout mode, width, and pan; following is opt-in, one client at a time, and never changes layout or widths.
+
+Every client reports an id: `wideboi status` lists them (`client_id` in `--json`).
+
+- **Start:** `wideboi attach --follow=ID` mirrors that client. `wideboi attach --follow` mirrors the first other attached client.
+- **Read-only:** add `--read-only` to observe without sending input. Keys, paste, splits, pointer input, and scroll keys are ignored, and the status bar says so.
+- **From inside a client:** `:follow [ID]` and `:unfollow` in the prompt, or the same two commands in the palette (palette `follow` with no id takes the first other client). The client runs these itself, so they change *this* client.
+- **What mirrors:** the leader's focused column and that pane's scrollback offset. Layout mode, column widths, and horizontal pan stay local to each client.
+- **What stops it:** manual navigation by the follower -- focusing another column, scrolling, a wheel scroll, or a click that changes focus -- stops following and posts `follow stopped: you moved` in the status bar. Nothing is silently undone later.
+- **What ends it:** the leader detaching ends the follow with an explanation in the status bar; `:unfollow` ends it directly.
+- **Status bar:** `→ follow #ID` (with `(ro)` when read-only) while following, `N follower(s)` while followed.
+- **Traffic:** a leader reports only while it has a follower, so a session nobody follows carries no follow messages.
+
+Follow mode is not a permission boundary: a non-read-only follower can type into the shared panes, and read-only only suppresses that client's own input.
+
 ---
 
 ## 7. Headless Control and Automation

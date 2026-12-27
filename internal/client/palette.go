@@ -94,6 +94,11 @@ func (c *Client) PaletteCommit(ctx context.Context, inv commands.Invocation) err
 	if targetCmd == "" {
 		return nil
 	}
+	// Follow and unfollow change this client, so they run here rather
+	// than over a command connection that would follow on its own.
+	if handled, err := c.RunLocalCommand(ctx, targetCmd); handled {
+		return err
+	}
 	return commands.DefaultRegistry.Execute(ctx, inv, targetCmd)
 }
 
