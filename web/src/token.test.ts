@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { consumeLinkToken } from './token';
+import { consumeLinkToken, parseDeepLinkPane } from './token';
 
 describe('consumeLinkToken', () => {
   it.each([
@@ -17,5 +17,17 @@ describe('consumeLinkToken', () => {
     expect(consumeLinkToken(location, history)).toBe('secret123');
     expect(calls).toEqual([[state, '', cleanHref]]);
     expect(JSON.stringify(calls)).not.toContain('secret123');
+  });
+});
+
+describe('parseDeepLinkPane', () => {
+  it('parses positive numeric pane IDs and ignores invalid values', () => {
+    expect(parseDeepLinkPane('?pane=3')).toBe(3);
+    expect(parseDeepLinkPane('?pane=28&token=abc')).toBe(28);
+    expect(parseDeepLinkPane('')).toBe(0);
+    expect(parseDeepLinkPane('?pane=0')).toBe(0);
+    expect(parseDeepLinkPane('?pane=-1')).toBe(0);
+    expect(parseDeepLinkPane('?pane=abc')).toBe(0);
+    expect(parseDeepLinkPane('?pane=3abc')).toBe(0);
   });
 });
