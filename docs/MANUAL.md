@@ -555,6 +555,7 @@ Stopping the web server disconnects connected browser clients and unlinks the `.
 - **Viewport Scrolling:** Mouse wheel scrolling in a pane pans through active rows if the browser window is shorter than the server terminal. Hold `Alt` while scrolling the wheel to navigate scrollback history.
 - **Card Width Selector:** In card layout, select 40, 60, 80, or Terminal columns. If a card is narrower than the terminal grid, horizontal scrolling or trackpad gestures pan across columns without resizing the underlying PTY.
 - **Fit to Window:** Click **Fit to Window** in the top bar to claim terminal geometry ownership for your browser dimensions.
+- **Pane Deep Links:** Append `?pane=<id>` to the web client URL (for example `http://127.0.0.1:8080/?pane=28`) to focus that pane as soon as the initial layout arrives. The app focuses it once and leaves later focus alone, and a missing or unknown pane id is ignored without an error. The token still has to be supplied, because the web client keeps it in page memory only.
 - **Pane History Search:** Search the focused pane's screen and scrollback history by pressing `Ctrl+b /` (or your configured prefix then `/`), pressing `Ctrl+F` (or `Cmd+F` on macOS), or clicking **Search** in the toolbar.
   - Type your search query into the bottom overlay input and press `Enter` to find matches.
   - Keystrokes in the search bar stay local to the browser and are never forwarded to the child terminal process.
